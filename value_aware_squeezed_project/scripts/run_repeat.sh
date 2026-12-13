@@ -60,7 +60,7 @@ B3_PCT="${B3_PCT:-all}"
 # Lưới value-aware: duyệt MỌI cặp (beta, gamma).
 # Không truyền -> giữ hành vi cũ (1 cấu hình, lấy mặc định của run_joint_kvcluster.sh).
 BETAS="${BETAS:-${BETA:-0}}"
-GAMMAS="${GAMMAS:-${GAMMA:-0.1}}"
+GAMMAS="${GAMMAS:-${GAMMA:-0}}"
 # 1 = xoá thư mục cluster ngay sau mỗi (beta, gamma) — CHỈ xoá khi đã thấy .jsonl.
 # Cần thiết khi quét nhiều beta: mỗi beta chiếm ~21.3 KB / token được cluster.
 SQ_RM_CLUSTERS="${SQ_RM_CLUSTERS:-1}"

@@ -104,8 +104,8 @@ OBS_WINDOW=100
 
 # Value-Aware params
 ALPHA=1.0       # Trọng số K trong joint K-V clustering
-BETA=${BETA:-0.05}       # Trọng số V (E1: Có bật Joint K-V)
-GAMMA=${GAMMA:-0.1}       # Boost variance (S_i *= 1 + gamma*sigma_chuan_hoa).
+BETA=${BETA:-0.3}       # Trọng số V (E1: Có bật Joint K-V)
+GAMMA=${GAMMA:-0}       # Boost variance (S_i *= 1 + gamma*sigma_chuan_hoa).
                 # LƯU Ý VỀ TÊN GỌI: gamma đã được nối thật tới lúc suy luận qua
                 # pred.py --gamma. Ablation gốc định nghĩa E1 = CHỈ joint K-V,
                 # tức gamma = 0.0; đặt khác 0 là đang chạy E1+E2 gộp. Vẫn hợp lệ,
