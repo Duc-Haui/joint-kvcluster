@@ -1,0 +1,24 @@
+γ=0  p=0.7  (muc tieu giu 30%)
+  TB moi layer: 0.274   (8128 dong)
+  L0 0.930  L1 0.682  L2 0.196  L15 0.337  L31 0.373
+  layer 2-31: min 0.109  max 0.386
+γ=0  p=0.8  (muc tieu giu 20%)
+  TB moi layer: 0.188   (8128 dong)
+  L0 0.840  L1 0.481  L2 0.152  L15 0.235  L31 0.253
+  layer 2-31: min 0.063  max 0.266
+γ=0  p=0.9  (muc tieu giu 10%)
+  TB moi layer: 0.110   (8128 dong)
+  L0 0.476  L1 0.279  L2 0.107  L15 0.128  L31 0.154
+  layer 2-31: min 0.043  max 0.154
+γ=4  p=0.7  (muc tieu giu 30%)
+  TB moi layer: 0.273   (8128 dong)
+  L0 0.928  L1 0.684  L2 0.196  L15 0.337  L31 0.373
+  layer 2-31: min 0.109  max 0.386
+γ=4  p=0.8  (muc tieu giu 20%)
+  TB moi layer: 0.194   (8128 dong)
+  L0 0.836  L1 0.495  L2 0.152  L15 0.239  L31 0.260
+  layer 2-31: min 0.065  max 0.274
+γ=4  p=0.9  (muc tieu giu 10%)
+  TB moi layer: 0.110   (8128 dong)
+  L0 0.464  L1 0.283  L2 0.107  L15 0.128  L31 0.155
+  layer 2-31: min 0.043  max 0.155

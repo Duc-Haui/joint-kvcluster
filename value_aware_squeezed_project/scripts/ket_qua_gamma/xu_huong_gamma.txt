@@ -1,0 +1,12 @@
+
+===== VAL: gamma = 2 4 8 16 32 (chi layer 0-1) =====
+  (chua du du lieu cho moi gamma)
+
+===== TEST: gamma = 2 4 8 (chi layer 0-1) =====
+  so o du du lieu: 9
+  dF1 TB so voi g=0: g=2: +0.43  g=4: +0.22  g=8: +0.58
+  DO DOC theo log2(gamma): +0.077 diem F1 moi lan nhan doi gamma, 95% CI [-0.183, +0.339], p=0.563
+   -> CHUA thay xu huong ro (CI chua 0)
+  Tang gamma tung buoc (theo cap):
+    g=2 -> g=4: -0.21  95% CI [-0.61, +0.19]  p=0.324  (khong khac ro)
+    g=4 -> g=8: +0.36  95% CI [-0.04, +0.78]  p=0.084  (khong khac ro)

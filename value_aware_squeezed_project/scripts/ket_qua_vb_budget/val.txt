@@ -1,0 +1,56 @@
+[moc] pred_s{seed}_bgt   [cau hinh] pred_E1_b0_g{gamma}_s{seed}_bgt_gl{layers}
+[root] /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/LongBench
+[layers] 0-1  [seeds] ['0', '1', '2']  [muc nen] [70, 80, 90]
+O = hieu F1 (x100) cua cau hinh tru moc gamma=0, cung seed, trung binh 3 seed. Duong = tot hon.
+
+===== VAL (dung de CHON gamma) =====
+
+----- F1 tuyet doi (val), TB 3 seed -----
+tap                     nen    g=0 (moc)          g=2          g=4          g=8
+qasper_val              70%       10.73        10.70        11.31*       10.97 
+qasper_val              80%       10.32        10.49        10.03        10.89*
+qasper_val              90%        8.15         8.17         9.09*        8.59 
+narrativeqa_val         70%       12.62        13.13        13.66*       13.57 
+narrativeqa_val         80%       12.22*       12.02        12.03        12.08 
+narrativeqa_val         90%       11.96        13.01        12.80        13.18*
+mfqa_val                70%       27.47        27.88        27.50        28.68*
+mfqa_val                80%       25.42        24.28        23.81        25.45*
+mfqa_val                90%       22.31        24.81        25.86*       25.70 
+TB moi o                          15.69        16.05        16.23        16.57 
+(* = cao nhat dong; TB moi o chi tinh khi cot nao cung du)
+
+----- So voi Full KV (val) -----
+  F1 dap an: Full / SQ(g=0) / g -> thu hep = (g - SQ) / (Full - SQ)
+  Do gan Full KV = F1(cau tra loi, cau tra loi Full KV) x100, TB seed; hieu theo cap + 95% CI
+  tap                     nen  F1 Full   F1 SQ   F1 g=2  thu hep   F1 g=4  thu hep   F1 g=8  thu hep   gan SQ  gan g=2         hieu [95% CI]  gan g=4         hieu [95% CI]  gan g=8         hieu [95% CI]
+  qasper_val              70%    12.74   10.73    10.70      -2%    11.31      29%    10.97      12%    36.38    38.69   +2.31 [+0.59,+4.04]    41.29   +4.92 [+2.72,+7.11]    42.72   +6.34 [+4.19,+8.56]
+  qasper_val              80%    12.74   10.32    10.49       7%    10.03     -12%    10.89      24%    27.29    29.60   +2.30 [+0.65,+3.97]    32.09   +4.79 [+2.77,+6.81]    33.66   +6.37 [+4.40,+8.40]
+  qasper_val              90%    12.74    8.15     8.17       0%     9.09      21%     8.59      10%    22.76    25.02   +2.26 [+0.23,+4.26]    26.36   +3.60 [+1.55,+5.67]    27.96   +5.20 [+3.15,+7.23]
+  narrativeqa_val         70%    16.49   12.62    13.13      13%    13.66      27%    13.57      24%    49.06    52.65   +3.59 [+1.70,+5.62]    57.36  +8.29 [+5.82,+10.92]    60.34 +11.28 [+8.10,+14.64]
+  narrativeqa_val         80%    16.49   12.22    12.02      -5%    12.03      -5%    12.08      -3%    43.68    46.31   +2.64 [+0.79,+4.56]    47.18   +3.50 [+1.05,+5.95]    48.74   +5.07 [+2.50,+7.74]
+  narrativeqa_val         90%    16.49   11.96    13.01      23%    12.80      18%    13.18      27%    41.11    43.79   +2.68 [+0.65,+4.70]    46.34   +5.23 [+3.00,+7.45]    48.64  +7.53 [+5.10,+10.08]
+  mfqa_val                70%    32.99   27.47    27.88       8%    27.50       1%    28.68      22%    37.47    39.08   +1.62 [-0.71,+4.05]    41.26   +3.79 [+0.41,+7.76]    48.23 +10.76 [+4.61,+17.78]
+  mfqa_val                80%    32.99   25.42    24.28     -15%    23.81     -21%    25.45       0%    32.47    33.46   +0.99 [-1.58,+3.45]    33.40   +0.92 [-2.08,+3.99]    34.33   +1.86 [-1.49,+5.27]
+  mfqa_val                90%    32.99   22.31    24.81      23%    25.86      33%    25.70      32%    30.30    32.48   +2.18 [-0.66,+5.06]    30.93   +0.62 [-4.02,+4.85]    30.51   +0.21 [-4.57,+4.49]
+  >>> Do gan Full KV, g=2 so voi SQ, TB moi o: +2.28  95% CI [+1.55, +3.00]  p=0.000  (GAN Full KV hon)
+  >>> Do gan Full KV, g=4 so voi SQ, TB moi o: +3.96  95% CI [+3.02, +4.92]  p=0.000  (GAN Full KV hon)
+  >>> Do gan Full KV, g=8 so voi SQ, TB moi o: +6.07  95% CI [+4.90, +7.25]  p=0.000  (GAN Full KV hon)
+
+----- Hieu F1 so voi g=0 (theo cap cung seed) -----
+tap                     nen       g=2       g=4       g=8
+qasper_val              70%     -0.04     +0.58     +0.24
+qasper_val              80%     +0.17     -0.28     +0.57
+qasper_val              90%     +0.02     +0.94     +0.44
+narrativeqa_val         70%     +0.50     +1.04     +0.95
+narrativeqa_val         80%     -0.20     -0.19     -0.14
+narrativeqa_val         90%     +1.05     +0.83     +1.21
+mfqa_val                70%     +0.42     +0.03     +1.21
+mfqa_val                80%     -1.14     -1.61     +0.02
+mfqa_val                90%     +2.50     +3.55     +3.39
+TB moi o                        +0.36     +0.54     +0.88
+SE                               0.27      0.34      0.43
+95% CI                        [-0.2,+0.9]   [-0.1,+1.2]   [+0.0,+1.7]
+
+Tot nhat: g=8 (TB +0.88, SE 0.43). Quy tac 1-SE: cac g >= +0.45: ['4', '8']
+>>> CHON g = 4   (95% CI hieu TB tren val: [-0.13, +1.20])
+>>> Buoc tiep: python3 kiem_tra_gamma_layer.py --bao_cao_test 4

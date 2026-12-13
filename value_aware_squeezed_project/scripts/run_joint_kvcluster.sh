@@ -113,6 +113,8 @@ GAMMA=${GAMMA:-0.1}       # Boost variance (S_i *= 1 + gamma*sigma_chuan_hoa).
                 # tách được đóng góp của joint K-V và của variance boost.
 
 if [ "${SQ_PLACEBO:-0}" = "1" ]; then SUFFIX="${SUFFIX}-placebo"; fi
+if [ "${SQ_VAR_SRC:-value}" = "key" ]; then SUFFIX="${SUFFIX}-vk"; fi
+if [ "${SQ_BOOST_NORM:-0}" = "1" ]; then SUFFIX="${SUFFIX}-bn"; fi
 
 # ─── ĐƯỜNG DẪN GẮN THAM SỐ ───────────────────────────────────────────────────
 # QUAN TRỌNG: beta đổi nhãn k-means nên MỖI beta phải có thư mục cluster RIÊNG,
@@ -124,6 +126,8 @@ VB_TAG=""
 if [ -n "${SQ_VBLEND:-}" ]; then VB_TAG="_vb${SQ_VBLEND}"; fi
 if [ "${SQ_VSHUF:-0}" = "1" ]; then VB_TAG="${VB_TAG}_shuf"; fi
 if [ -n "${SQ_VMODE:-}" ]; then VB_TAG="${VB_TAG}_${SQ_VMODE}"; fi
+if [ -n "${SQ_GAMMA_LAYERS:-}" ]; then VB_TAG="${VB_TAG}_gl${SQ_GAMMA_LAYERS//,/-}"; fi
+export SQ_GAMMA_LAYERS="${SQ_GAMMA_LAYERS:-}"
 PRED_DIR_E1="pred_E1_b${BETA}_g${GAMMA}_s${SEED}${SUFFIX}${MODE_TAG}${VB_TAG}"
 
 echo "========================================================="

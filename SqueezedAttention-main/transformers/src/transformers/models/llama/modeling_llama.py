@@ -409,6 +409,12 @@ class LlamaAttention(nn.Module):
         if normalized_variance is not None:
             # Apply value-aware boost to match offline calibration
             gamma = self.value_aware_gamma  # từ config.value_aware_gamma (pred.py --gamma)
+            # SQ_GAMMA_LAYERS="0,1" -> chi boost o cac layer nay (layer-gated boost).
+            # Khong dat bien moi truong -> boost moi layer, TRUNG hanh vi cu.
+            _gl = os.environ.get("SQ_GAMMA_LAYERS", "").strip()
+            _me = getattr(self, "layer_idx", -1)
+            if _gl and _me not in {int(x) for x in _gl.split(",") if x.strip()}:
+                gamma = 0.0
             avg_score = avg_score * (1.0 + gamma * normalized_variance)
 
         # Cụm rỗng (0 token) không bao giờ được chiếm suất trong ngân sách:

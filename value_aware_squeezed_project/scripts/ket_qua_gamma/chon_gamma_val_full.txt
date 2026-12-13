@@ -1,0 +1,39 @@
+[root] /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/LongBench
+[layers] 0-1  [seeds] ['0', '1', '2']  [muc nen] [70, 80, 90]
+O = hieu F1 (x100) cua cau hinh tru moc gamma=0, cung seed, trung binh 3 seed. Duong = tot hon.
+
+===== VAL (dung de CHON gamma) =====
+
+----- F1 tuyet doi (val), TB 3 seed -----
+tap                     nen    g=0 (moc)          g=2          g=4          g=8         g=16         g=32
+qasper_val              70%       10.65        10.70        11.31*       10.97            --           --
+qasper_val              80%       10.32        10.49        10.03        10.89*           --           --
+qasper_val              90%        8.20         8.17         9.09*        8.59            --           --
+narrativeqa_val         70%       12.59        13.13        13.66*       13.57            --           --
+narrativeqa_val         80%       12.16*       12.02        12.03        12.08            --           --
+narrativeqa_val         90%       12.07        13.01        12.80        13.18*           --           --
+mfqa_val                70%       27.72        27.88        27.50        28.68*           --           --
+mfqa_val                80%       25.48*       24.28        23.81        25.45            --           --
+mfqa_val                90%       22.33        24.81        25.86*       25.70            --           --
+(* = cao nhat dong; TB moi o chi tinh khi cot nao cung du)
+
+----- Hieu F1 so voi g=0 (theo cap cung seed) -----
+tap                     nen       g=2       g=4       g=8      g=16      g=32
+qasper_val              70%     +0.05     +0.66     +0.32        --        --
+qasper_val              80%     +0.17     -0.29     +0.56        --        --
+qasper_val              90%     -0.03     +0.89     +0.38        --        --
+narrativeqa_val         70%     +0.54     +1.07     +0.98        --        --
+narrativeqa_val         80%     -0.13     -0.13     -0.07        --        --
+narrativeqa_val         90%     +0.94     +0.72     +1.10        --        --
+mfqa_val                70%     +0.16     -0.22     +0.96        --        --
+mfqa_val                80%     -1.19     -1.66     -0.03        --        --
+mfqa_val                90%     +2.48     +3.53     +3.37        --        --
+TB moi o                        +0.33     +0.51     +0.84        --        --
+SE                               0.27      0.34      0.43        --        --
+95% CI                        [-0.2,+0.8]   [-0.2,+1.2]   [-0.0,+1.7]        --        --
+  g=16 THIEU: thieu seed 0: cau hinh (qasper_val 70%); thieu seed 0: cau hinh (qasper_val 80%)
+  g=32 THIEU: thieu seed 0: cau hinh (qasper_val 70%); thieu seed 0: cau hinh (qasper_val 80%)
+
+Tot nhat: g=8 (TB +0.84, SE 0.43). Quy tac 1-SE: cac g >= +0.41: ['4', '8']
+>>> CHON g = 4   (95% CI hieu TB tren val: [-0.16, +1.17])
+>>> Buoc tiep: python3 kiem_tra_gamma_layer.py --bao_cao_test 4

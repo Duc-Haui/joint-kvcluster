@@ -144,3 +144,4 @@ SqueezedAttention-main/BaoCao_*
 /SqueezedAttention-main/BaoCao_AWQ_vs_LuongTuHoa.md
 /SqueezedAttention-main/LongBench/old_pred.py
 /SqueezedAttention-main/LongBench/bang_vblend.py
+SqueezedAttention-main/*.jsonl

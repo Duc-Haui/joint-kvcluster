@@ -1,0 +1,34 @@
+[root] /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/LongBench
+[layers] 0-1  [seeds] ['0', '1', '2']  [muc nen] [70, 80, 90]
+O = hieu F1 (x100) cua cau hinh tru moc gamma=0, cung seed, trung binh 3 seed. Duong = tot hon.
+
+===== TEST (bao cao, g = 4 da chon tren val) =====
+
+----- F1 tuyet doi (test), TB 3 seed -----
+tap                     nen    g=0 (moc)          g=4
+qasper                  70%       12.17*       11.77 
+qasper                  80%       12.81*       11.97 
+qasper                  90%       12.53*       11.92 
+narrativeqa             70%       13.15*       12.90 
+narrativeqa             80%       13.36        13.52*
+narrativeqa             90%       13.58        14.29*
+mfqa_test               70%       20.25        21.50*
+mfqa_test               80%       19.21        19.93*
+mfqa_test               90%       17.90        19.15*
+TB moi o                          15.00        15.22 
+(* = cao nhat dong; TB moi o chi tinh khi cot nao cung du)
+
+----- Hieu F1 so voi g=0 (theo cap cung seed) -----
+  o                               hieu              95% CI       p   p Holm
+  qasper 70%                     -0.40   [ -2.02,  +1.18]   0.641    1.000
+  qasper 80%                     -0.84   [ -1.92,  +0.22]   0.118    1.000
+  qasper 90%                     -0.61   [ -2.08,  +0.75]   0.392    1.000
+  narrativeqa 70%                -0.25   [ -1.50,  +1.00]   0.691    1.000
+  narrativeqa 80%                +0.16   [ -0.71,  +1.08]   0.742    1.000
+  narrativeqa 90%                +0.70   [ -0.34,  +1.77]   0.196    1.000
+  multifieldqa_en_test 70%       +1.25   [ -0.54,  +3.04]   0.176    1.000
+  multifieldqa_en_test 80%       +0.71   [ -1.06,  +2.46]   0.411    1.000
+  multifieldqa_en_test 90%       +1.25   [ -0.96,  +3.45]   0.256    1.000
+
+  TB moi o: +0.22  95% CI [-0.28, +0.72]  p=0.380
+  Cach doc: CI chua 0 -> chi ket luan 'khong lam giam' neu canh duoi CI gan 0 (vd > -1).

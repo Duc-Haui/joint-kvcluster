@@ -1,0 +1,50 @@
+[moc] pred_s{seed}_thr   [cau hinh] pred_E1_b0_g{gamma}_s{seed}-bn_thr_gl{layers}
+[root] /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/LongBench
+[layers] 0-1  [seeds] ['0', '1', '2']  [muc nen] [70, 80, 90]
+O = hieu F1 (x100) cua cau hinh tru moc gamma=0, cung seed, trung binh 3 seed. Duong = tot hon.
+
+===== TEST (bao cao, g = 8 da chon tren val) =====
+
+----- F1 tuyet doi (test), TB 3 seed -----
+tap                     nen    g=0 (moc)          g=8
+qasper                  70%       11.91*           --
+qasper                  80%       11.98*           --
+qasper                  90%       12.01*           --
+narrativeqa             70%       14.48*           --
+narrativeqa             80%       12.75*           --
+narrativeqa             90%       13.77*           --
+mfqa_test               70%       31.56*       30.98 
+mfqa_test               80%       32.15*       31.41 
+mfqa_test               90%       22.36        24.85*
+TB moi o                          11.97        29.08 
+(* = cao nhat dong; TB moi o chi tinh khi cot nao cung du)
+
+----- So voi Full KV (test) -----
+  F1 dap an: Full / SQ(g=0) / g -> thu hep = (g - SQ) / (Full - SQ)
+  Do gan Full KV = F1(cau tra loi, cau tra loi Full KV) x100, TB seed; hieu theo cap + 95% CI
+  tap                     nen  F1 Full   F1 SQ   F1 g=8  thu hep   gan SQ  gan g=8         hieu [95% CI]
+  qasper                  70%    12.69   11.91       --       --    61.49       --                    --
+  qasper                  80%    12.69   11.98       --       --    53.71       --                    --
+  qasper                  90%    12.69   12.01       --       --    36.88       --                    --
+  narrativeqa             70%    14.01   14.48       --       --    78.15       --                    --
+  narrativeqa             80%    14.01   12.75       --       --    74.58       --                    --
+  narrativeqa             90%    14.01   13.77       --       --    58.37       --                    --
+  mfqa_test               70%    33.81   31.56    30.98     -26%    72.56    71.76   -0.80 [-2.38,+0.66]
+  mfqa_test               80%    33.81   32.15    31.41     -45%    71.70    71.45   -0.25 [-2.10,+1.40]
+  mfqa_test               90%    33.81   22.36    24.85      22%    44.51    53.26  +8.75 [+4.63,+13.17]
+  >>> Do gan Full KV, g=8 so voi SQ, TB moi o: +2.56  95% CI [+0.96, +4.21]  p=0.000  (GAN Full KV hon)
+
+----- Hieu F1 so voi g=0 (theo cap cung seed) -----
+  THIEU: thieu seed 0: cau hinh (qasper 70%)
+  THIEU: thieu seed 0: cau hinh (qasper 80%)
+  THIEU: thieu seed 0: cau hinh (qasper 90%)
+  THIEU: thieu seed 0: cau hinh (narrativeqa 70%)
+  THIEU: thieu seed 0: cau hinh (narrativeqa 80%)
+  THIEU: thieu seed 0: cau hinh (narrativeqa 90%)
+  o                               hieu              95% CI       p   p Holm
+  multifieldqa_en_test 70%       -0.59   [ -1.63,  +0.43]   0.244    0.278
+  multifieldqa_en_test 80%       -0.74   [ -1.90,  +0.20]   0.139    0.278
+  multifieldqa_en_test 90%       +2.49   [ +0.21,  +4.96]   0.034    0.102
+
+  TB moi o: +0.39  95% CI [-0.55, +1.37]  p=0.412
+  Cach doc: CI chua 0 -> chi ket luan 'khong lam giam' neu canh duoi CI gan 0 (vd > -1).
