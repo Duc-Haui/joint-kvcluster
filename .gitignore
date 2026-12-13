@@ -146,3 +146,7 @@ SqueezedAttention-main/BaoCao_*
 /SqueezedAttention-main/LongBench/bang_vblend.py
 SqueezedAttention-main/*.jsonl
 SqueezedAttention-main/*.jsonl
+# WCCCT2027: khong dua len repo
+value_aware_squeezed_project/scripts/ket_qua_cuoi/
+tach_FJCAI.sh
+*.patch
