@@ -5,7 +5,7 @@ Code for the paper
 > **Clustering Keys and Values for Query-Aware KV Cache Retrieval in LLM Inference**
 > Hong Duc Dang, Trung Tin Nguyen, Ly Vu.
 > Institute of Information and Communication Technology, Le Quy Don Technical University, Hanoi.
-> WCCC 2026.
+> WCCCT 2027.
 
 Cluster-based KV cache retrieval (Squeezed Attention, ClusterKV) groups the cached prefix tokens
 by their **Key** vectors and, at each decoding step, reads only the clusters that best match the
@@ -35,7 +35,7 @@ mechanism analysis and the runtime table.
 | Input length | prompts truncated in the middle to **5,000 tokens** |
 | Output length | greedy decoding, at most 128 new tokens (64 for MultiFieldQA-en) |
 | Datasets | LongBench Qasper, NarrativeQA, MultiFieldQA-en (+ held-out validation sets) |
-| Clusters | `K = ⌊0.05 (N − w)⌋`, observation window `w = 100` |
+| Clusters | `M = ⌊0.05 (N − w)⌋` clusters, observation window `w = 100` |
 | Compression targets | `p ∈ {70, 80, 90}%` |
 | Seeds | 3 K-means seeds (0, 1, 2) |
 
@@ -153,15 +153,21 @@ Stages (choose with `GIAI_DOAN="..."`):
 |---|---|
 | `chuan_bi` | validation sets and LongBench config |
 | `goc` | All-KV, Squeezed Attention (threshold rule), ClusterKV (budget rule) |
-| `jkv` | Joint KVCluster on the grid `BETAS × GAMMAS`, both rules (`run_joint_kvcluster.sh`) |
-| `tong_hop` | choose `(β, γ)` on validation, report on test, paired bootstrap (no GPU) |
+| `jkv` | Joint KVCluster on the grid `BETAS`, both rules (`run_joint_kvcluster.sh`) |
+| `tong_hop` | choose `β` on validation, report on test, paired bootstrap (no GPU) |
 
-The default grid is `BETAS="0.05 0.1 0.2 0.3 0.5 1.0 1.2"`, `GAMMAS="0 0.1"`, `MODES="threshold budget"`.
+The default grid is `BETAS="0.05 0.1 0.2 0.3 0.5 1.0 1.2"`, `MODES="threshold budget"`.
 To run only the configurations in Table II (threshold rule):
 
 ```bash
-MODES=threshold BETAS="0.05 0.3 1.2" GAMMAS="0 0.1" bash chay_toan_bo_valid_test.sh
-MODES=threshold BETAS="0" GAMMAS="0.1" GIAI_DOAN="jkv" bash chay_toan_bo_valid_test.sh   # row β=0, γ=0.1
+MODES=threshold BETAS="0.05 0.3 1.2" bash chay_toan_bo_valid_test.sh
+```
+
+Tables I and II and the pooled gains, from existing predictions (no GPU):
+
+```bash
+python3 tach_mfqa.py
+python3 bang_chinh.py --beta 0.3 --betas "0.05 0.3 1.2"
 ```
 
 Analysis only, from existing predictions:
@@ -174,20 +180,25 @@ Results go to `scripts/ket_qua_cuoi/`:
 
 | File | Content |
 |---|---|
-| `heldout_val.*` | `(β, γ)` chosen on validation, test F1, paired bootstrap 95% CI (Table I, Table II, Sec. V-B) |
+| `heldout_val.*` | `β` chosen per setting on validation, test F1, paired bootstrap 95% CI (supplementary) |
 | `heldout_chia.*` | check: choose on 30% of test questions, report on 70% (20 splits) |
 | `xep_hang_VALID.xlsx`, `xep_hang_TEST.xlsx` | every configuration, mean ± std over seeds, wins vs. baseline |
 | `ket_qua_valid_test.xlsx` | per-run scores |
 | `kept_pc.*` | fraction of tokens actually kept, from `[SQDBG]` logs |
 
-### Step 3. Measured sparsity and the budget rule on validation (Sec. IV, Sec. V-A)
+### Step 3. Equal-sparsity comparison with ClusterKV (Table IV) and measured sparsity (Sec. V-B)
 
 ```bash
-bash chay_du.sh test   # 2 questions per command, checks the pipeline
-bash chay_du.sh A      # sparsity: first 40 questions, 1 seed, p = 70/80/90%
-bash chay_du.sh B      # budget rule (ClusterKV vs. joint clustering) on validation, 3 seeds
-python3 kept_pc.py --logs ../../SqueezedAttention-main/LongBench/logs_E1 --out ket_qua_cuoi/kept_pc
+bash chay_phan_bien.sh thu   # 2 questions, checks the pipeline and times one run
+bash chay_phan_bien.sh C1    # β = 0.3 with the budget rule on the test sets, 3 seeds, p = 70/80/90%
+bash chay_phan_bien.sh C2    # fraction of skipped tokens at p = 90% (first 40 questions, 1 seed)
+bash chay_phan_bien.sh bang  # no GPU: Table IV (paired bootstrap) and kept% from the logs
 ```
+
+Table IV compares `pred_E1_b0_g0_s*_bgt` (ClusterKV, β = 0) with `pred_E1_b0.3_g0_s*_bgt` in the
+same code path. The skipped fraction is logged for the first layer only (`[SQDBG]`); read it with
+`python3 kept_pc.py --logs <LongBench>/logs_E1 --ca_lim` (Joint KVCluster) and
+`--logs <LongBench>/logs_SQ --ca_lim` (Squeezed Attention).
 
 ### Step 4. Within-cluster Value variance (Sec. V-B, "Effect on the clusters")
 
@@ -236,7 +247,7 @@ SQ_SELECT_MODE=threshold ONLY=e1 SEEDS="0 1 2" BETAS="0.3" GAMMAS="0" \
 | Variable | Values | Meaning |
 |---|---|---|
 | `BETA` | `0` … `1.2` | Value weight `β` (`0` = Squeezed Attention clusters) |
-| `GAMMA` | `0`, `0.1` | optional variance-based score boost (Table II); `0` = off |
+| `GAMMA` | `0` | variance-based score boost, **not used in the paper**; keep `0` |
 | `SQ_SELECT_MODE` | `threshold` / `budget` | Squeezed Attention rule / ClusterKV rule |
 | `SQ_PERCENTILES` | `"0.7 0.8 0.9"` | compression targets `p` |
 | `SQ_SEED` | `0`, `1`, `2` | K-means seed |
@@ -253,12 +264,12 @@ Inside `SqueezedAttention-main/`:
 | `LongBench/pred_baseline/` | All-KV |
 | `LongBench/pred_s<seed>_thr/` | Squeezed Attention |
 | `LongBench/pred_s<seed>_bgt/` | ClusterKV |
-| `LongBench/pred_E1_b<β>_g<γ>_s<seed>_thr/` | Joint KVCluster (threshold rule) |
-| `LongBench/pred_E1_b<β>_g<γ>_s<seed>_bgt/` | joint clustering with the budget rule |
-| `Clusters-E1-b<β>-g<γ>-s<seed>/` | Joint KVCluster clusters |
+| `LongBench/pred_E1_b<β>_g0_s<seed>_thr/` | Joint KVCluster (threshold rule) |
+| `LongBench/pred_E1_b<β>_g0_s<seed>_bgt/` | joint clustering with the budget rule (Table IV) |
+| `Clusters-E1-b<β>-g0-s<seed>/` | Joint KVCluster clusters |
 
 The `E1` prefix in folder names is kept from the first experiments so that existing results stay
-readable; it means Joint KVCluster.
+readable; it means Joint KVCluster. The `g0` part records `γ = 0`; every result in the paper uses it.
 
 ---
 
@@ -266,11 +277,11 @@ readable; it means Joint KVCluster.
 
 | Paper item | Script(s) | GPU |
 |---|---|---|
-| Validation sets (Sec. V-A) | `tao_tap_valid.py`, `tach_mfqa.py` | no |
+| Validation sets (Sec. IV) | `tao_tap_valid.py`, `tach_mfqa.py` | no |
 | All runs, 3 seeds, validation + test | `chay_toan_bo_valid_test.sh` → `run_joint_kvcluster.sh`, `kiem_tra_du.py` | yes |
-| Table I, Table II, pooled gain +0.56 F1 [+0.05, +1.08] | `phan_tich_heldout.py`, `kiem_tra_cau_hinh_chung.py`, `xuat_ket_qua.py` | no |
-| Measured sparsity (Sec. IV) | `chay_du.sh A` → `run_repeat.sh`; `kept_pc.py` | yes |
-| Budget rule on validation (Sec. V-A) | `chay_du.sh B` → `run_repeat.sh`, `aggregate_runs.py` | yes |
+| Table I, Table II, pooled gains (+0.56 F1 [+0.05, +1.08] on test) | `bang_chinh.py` (uses `thong_ke.py`, `xuat_ket_qua.py`) | no |
+| Measured sparsity (Sec. V-B) | `chay_du.sh A`, `chay_phan_bien.sh C2` → `run_repeat.sh`; `kept_pc.py` | yes |
+| Table IV, equal sparsity vs. ClusterKV | `chay_phan_bien.sh C1` → `run_repeat.sh`; `bang_iso_budget.py` | yes |
 | Within-cluster Value variance (Sec. V-B) | `chay_phuong_sai.sh` → `do_phuong_sai_cum.py` | yes |
 | Answer self-repetition (Sec. V-B) | `dem_lap.py` | no |
 | Table III, runtime and memory | `chay_bang3.sh` (self-contained) | yes |
@@ -282,9 +293,10 @@ readable; it means Joint KVCluster.
 - **No memory saving.** The prototype masks the skipped tokens in eager PyTorch and keeps the
   full KV cache resident. It reduces the KV entries read, not the memory footprint. Without a
   sparse kernel, both threshold methods decode about 1.5× slower than All-KV.
-- **Threshold rule ≠ target sparsity.** Under the threshold rule, `p` only sets the calibration
-  quantile, so fewer tokens are skipped than `p` suggests. Use `SQ_DEBUG=1` and `kept_pc.py` to
-  measure the actual fraction.
+- **Threshold rule ≠ target sparsity.** Under the threshold rule, `p` only sets the quantile
+  level `p/100` of `T_p`, so the fraction of skipped tokens varies from layer to layer and need
+  not equal `p`. Use `SQ_DEBUG=1` and `kept_pc.py` to measure it (`SQ_DEBUG_LAYER=-1` logs every
+  layer).
 - **Determinism.** Decoding is greedy. The only source of randomness is the K-means
   initialization (`SQ_SEED`). K-means on GPU uses `scatter_add_`, so re-clustering with the same
   seed can differ slightly (≤ ~0.2 F1 observed).

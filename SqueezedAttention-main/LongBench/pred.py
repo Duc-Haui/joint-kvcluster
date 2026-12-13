@@ -59,7 +59,7 @@ def parse_args(args=None):
     parser.add_argument("--load_4bit", action="store_true", help="Load model in 4-bit (W4A16)")
     parser.add_argument("--load_awq", action="store_true", help="Load AWQ quantized model (only for Baseline)")
     parser.add_argument("--awq_model_path", type=str, default=None, help="Path to AWQ quantized model")
-    parser.add_argument("--gamma", type=float, default=0.3,
+    parser.add_argument("--gamma", type=float, default=0.0,
                         help="Hệ số boost value-aware khi retrieve online (chỉ có tác dụng khi "
                              "thư mục cụm có file normalized_variance_*.pt). Phải đặt cùng giá trị "
                              "với --gamma của bước clustering.")
@@ -167,7 +167,7 @@ def load_model_and_tokenizer(path, model_name, device, config_params, load_8bit=
         config.percentile              = config_params["percentile"]
         config.percentile_lower        = config_params["percentile_lower"]
         config.obs_window              = config_params["obs_window"]
-        config.value_aware_gamma       = config_params.get("value_aware_gamma", 0.3)
+        config.value_aware_gamma       = config_params.get("value_aware_gamma", 0.0)
         config.use_value_aware = config_params.get("use_value_aware", True)
 
 

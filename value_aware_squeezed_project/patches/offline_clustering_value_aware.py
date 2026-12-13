@@ -21,7 +21,7 @@ Cách dùng:
         --output_path /tmp/clusters/2wikimqa/ \\
         --percent_clusters 5 \\
         --observation_window 100 \\
-        --alpha 1.0 --beta 0.5 --gamma 0.3 \\
+        --alpha 1.0 --beta 0.3 --gamma 0 \\
         --device 0
 """
 
@@ -84,9 +84,9 @@ def parse_args():
     # Value-aware specific
     p.add_argument("--alpha", type=float, default=1.0,
                    help="Trọng số K trong joint K-V clustering")
-    p.add_argument("--beta", type=float, default=0.5,
+    p.add_argument("--beta", type=float, default=0.3,
                    help="Trọng số V. 0 = tắt value-aware (về baseline gốc)")
-    p.add_argument("--gamma", type=float, default=0.3,
+    p.add_argument("--gamma", type=float, default=0.0,
                    help="Hệ số boost variance khi tính threshold/retrieve")
     p.add_argument("--kmeans_iters", type=int, default=100)
     p.add_argument("--max_length", type=int, default=0,

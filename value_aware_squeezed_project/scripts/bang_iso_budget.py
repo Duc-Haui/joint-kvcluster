@@ -23,10 +23,11 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import kiem_tra_gamma_layer as K  # noqa: E402
+import thong_ke as K  # noqa: E402
 import xuat_ket_qua as X  # noqa: E402
 
-TAP = {"test": K.TEST, "val": K.VAL}
+TAP = {"test": ["qasper", "narrativeqa", "multifieldqa_en_test"],
+       "val": ["qasper_val", "narrativeqa_val", "multifieldqa_en_val"]}
 TEN = {"qasper": "Qasper", "narrativeqa": "NarrativeQA", "multifieldqa_en": "MultiFieldQA-en"}
 
 
@@ -73,7 +74,7 @@ def boot_pool(vals, B, seed=0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default=os.environ.get("ROOT", K._ROOT))
+    ap.add_argument("--root", default=os.environ.get("ROOT", K.ROOT_MAC_DINH))
     ap.add_argument("--model", default="LLaMA-2-7B-32K")
     ap.add_argument("--pc", type=int, default=5)
     ap.add_argument("--beta", default="0.3")

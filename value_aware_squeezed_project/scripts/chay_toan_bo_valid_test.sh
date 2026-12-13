@@ -18,7 +18,7 @@
 #   tmux new -s jkv                                  # nen chay trong tmux (dong SSH khong chet)
 #   bash chay_toan_bo_valid_test.sh 2>&1 | tee chay_toan_bo.log
 #   # chi 1 giai doan:  GIAI_DOAN="tong_hop" bash chay_toan_bo_valid_test.sh
-#   # doi luoi:         BETAS="0.2 0.3 1.2" GAMMAS="0 0.1" bash chay_toan_bo_valid_test.sh
+#   # doi luoi:         BETAS="0.05 0.3 1.2" bash chay_toan_bo_valid_test.sh
 # ==============================================================================
 set -u
 set -o pipefail
@@ -34,7 +34,7 @@ SEEDS="${SEEDS:-0 1 2}"
 PCTS="${PCTS:-0.7 0.8 0.9}"
 MODES="${MODES:-threshold budget}"
 BETAS="${BETAS:-0.05 0.1 0.2 0.3 0.5 1.0 1.2}"
-GAMMAS="${GAMMAS:-0 0.1}"
+GAMMAS="${GAMMAS:-0}"
 TEST_DS="${TEST_DS-qasper narrativeqa multifieldqa_en}"   # TEST_DS="" -> chi chay VALID
 VAL_DS="${VAL_DS:-qasper_val narrativeqa_val}"
 ALL_DS="$VAL_DS $TEST_DS"

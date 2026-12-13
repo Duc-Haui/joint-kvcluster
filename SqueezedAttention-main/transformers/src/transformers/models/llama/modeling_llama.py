@@ -311,7 +311,7 @@ class LlamaAttention(nn.Module):
         self.percentile = getattr(config, "percentile", 0.7)
         # Hệ số boost value-aware (INTEGRATION.md, Mức 3). Đọc từ config để giá trị
         # truyền qua CLI thật sự tới được lúc suy luận, thay vì hard-code.
-        self.value_aware_gamma = float(getattr(config, "value_aware_gamma", 0.3))
+        self.value_aware_gamma = float(getattr(config, "value_aware_gamma", 0.0))
         self.use_value_aware = bool(getattr(config, "use_value_aware", True))
         
     def _init_rope(self):
