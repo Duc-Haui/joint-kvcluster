@@ -1,0 +1,3853 @@
+From da4eba3cac7942f4c397c92fcd886cfd7d2da692 Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Sun, 13 Dec 2026 21:36:30 +0700
+Subject: [PATCH] WCCCT2027 revision: gamma=0 everywhere, drop FJCAI gamma
+ tools, add bang_chinh.py for Tables I-II, README update
+
+---
+ README.md                                     |  62 ++-
+ SqueezedAttention-main/LongBench/pred.py      |   4 +-
+ SqueezedAttention-main/lay_tensor_buoc1.py    | 233 ----------
+ SqueezedAttention-main/lay_tensor_vong2.py    | 236 ----------
+ .../models/llama/modeling_llama.py            |   2 +-
+ .../models/llama/run_joint_kvcluster.sh       | 432 ------------------
+ SqueezedAttention-main/vong2.txt              | 390 ----------------
+ SqueezedAttention-main/vong2_phan_tich.py     | 360 ---------------
+ .../patches/offline_clustering_value_aware.py |   6 +-
+ .../scripts/bang_chinh.py                     | 133 ++++++
+ .../scripts/bang_iso_budget.py                |   7 +-
+ .../scripts/cham_lai_cat_cau.py               | 146 ------
+ .../scripts/chay_lien_tuc.sh                  |  62 ---
+ .../scripts/chay_toan_bo_valid_test.sh        |   4 +-
+ .../scripts/dem_cau_loi.py                    | 175 -------
+ .../scripts/kiem_tra_gamma_layer.py           | 361 ---------------
+ .../scripts/lay_tensor_buoc1.py               | 200 --------
+ .../scripts/so_voi_fullkv.py                  | 171 -------
+ .../scripts/thong_ke.py                       |  76 +++
+ .../scripts/ve_hinh_longbench.py              | 142 ------
+ .../scripts/ve_hinh_vong2.py                  | 186 --------
+ .../scripts/xem_mau_cau.py                    | 158 -------
+ 22 files changed, 258 insertions(+), 3288 deletions(-)
+ delete mode 100644 SqueezedAttention-main/lay_tensor_buoc1.py
+ delete mode 100644 SqueezedAttention-main/lay_tensor_vong2.py
+ delete mode 100644 SqueezedAttention-main/transformers/src/transformers/models/llama/run_joint_kvcluster.sh
+ delete mode 100644 SqueezedAttention-main/vong2.txt
+ delete mode 100644 SqueezedAttention-main/vong2_phan_tich.py
+ create mode 100644 value_aware_squeezed_project/scripts/bang_chinh.py
+ delete mode 100644 value_aware_squeezed_project/scripts/cham_lai_cat_cau.py
+ delete mode 100644 value_aware_squeezed_project/scripts/chay_lien_tuc.sh
+ delete mode 100644 value_aware_squeezed_project/scripts/dem_cau_loi.py
+ delete mode 100644 value_aware_squeezed_project/scripts/kiem_tra_gamma_layer.py
+ delete mode 100644 value_aware_squeezed_project/scripts/lay_tensor_buoc1.py
+ delete mode 100644 value_aware_squeezed_project/scripts/so_voi_fullkv.py
+ create mode 100644 value_aware_squeezed_project/scripts/thong_ke.py
+ delete mode 100644 value_aware_squeezed_project/scripts/ve_hinh_longbench.py
+ delete mode 100644 value_aware_squeezed_project/scripts/ve_hinh_vong2.py
+ delete mode 100644 value_aware_squeezed_project/scripts/xem_mau_cau.py
+
+diff --git a/README.md b/README.md
+index 188d28e..325b8b0 100644
+--- a/README.md
++++ b/README.md
+@@ -5,7 +5,7 @@ Code for the paper
+ > **Clustering Keys and Values for Query-Aware KV Cache Retrieval in LLM Inference**
+ > Hong Duc Dang, Trung Tin Nguyen, Ly Vu.
+ > Institute of Information and Communication Technology, Le Quy Don Technical University, Hanoi.
+-> WCCC 2026.
++> WCCCT 2027.
+ 
+ Cluster-based KV cache retrieval (Squeezed Attention, ClusterKV) groups the cached prefix tokens
+ by their **Key** vectors and, at each decoding step, reads only the clusters that best match the
+@@ -35,7 +35,7 @@ mechanism analysis and the runtime table.
+ | Input length | prompts truncated in the middle to **5,000 tokens** |
+ | Output length | greedy decoding, at most 128 new tokens (64 for MultiFieldQA-en) |
+ | Datasets | LongBench Qasper, NarrativeQA, MultiFieldQA-en (+ held-out validation sets) |
+-| Clusters | `K = ⌊0.05 (N − w)⌋`, observation window `w = 100` |
++| Clusters | `M = ⌊0.05 (N − w)⌋` clusters, observation window `w = 100` |
+ | Compression targets | `p ∈ {70, 80, 90}%` |
+ | Seeds | 3 K-means seeds (0, 1, 2) |
+ 
+@@ -153,15 +153,21 @@ Stages (choose with `GIAI_DOAN="..."`):
+ |---|---|
+ | `chuan_bi` | validation sets and LongBench config |
+ | `goc` | All-KV, Squeezed Attention (threshold rule), ClusterKV (budget rule) |
+-| `jkv` | Joint KVCluster on the grid `BETAS × GAMMAS`, both rules (`run_joint_kvcluster.sh`) |
+-| `tong_hop` | choose `(β, γ)` on validation, report on test, paired bootstrap (no GPU) |
++| `jkv` | Joint KVCluster on the grid `BETAS`, both rules (`run_joint_kvcluster.sh`) |
++| `tong_hop` | choose `β` on validation, report on test, paired bootstrap (no GPU) |
+ 
+-The default grid is `BETAS="0.05 0.1 0.2 0.3 0.5 1.0 1.2"`, `GAMMAS="0 0.1"`, `MODES="threshold budget"`.
++The default grid is `BETAS="0.05 0.1 0.2 0.3 0.5 1.0 1.2"`, `MODES="threshold budget"`.
+ To run only the configurations in Table II (threshold rule):
+ 
+ ```bash
+-MODES=threshold BETAS="0.05 0.3 1.2" GAMMAS="0 0.1" bash chay_toan_bo_valid_test.sh
+-MODES=threshold BETAS="0" GAMMAS="0.1" GIAI_DOAN="jkv" bash chay_toan_bo_valid_test.sh   # row β=0, γ=0.1
++MODES=threshold BETAS="0.05 0.3 1.2" bash chay_toan_bo_valid_test.sh
++```
++
++Tables I and II and the pooled gains, from existing predictions (no GPU):
++
++```bash
++python3 tach_mfqa.py
++python3 bang_chinh.py --beta 0.3 --betas "0.05 0.3 1.2"
+ ```
+ 
+ Analysis only, from existing predictions:
+@@ -174,21 +180,26 @@ Results go to `scripts/ket_qua_cuoi/`:
+ 
+ | File | Content |
+ |---|---|
+-| `heldout_val.*` | `(β, γ)` chosen on validation, test F1, paired bootstrap 95% CI (Table I, Table II, Sec. V-B) |
++| `heldout_val.*` | `β` chosen per setting on validation, test F1, paired bootstrap 95% CI (supplementary) |
+ | `heldout_chia.*` | check: choose on 30% of test questions, report on 70% (20 splits) |
+ | `xep_hang_VALID.xlsx`, `xep_hang_TEST.xlsx` | every configuration, mean ± std over seeds, wins vs. baseline |
+ | `ket_qua_valid_test.xlsx` | per-run scores |
+ | `kept_pc.*` | fraction of tokens actually kept, from `[SQDBG]` logs |
+ 
+-### Step 3. Measured sparsity and the budget rule on validation (Sec. IV, Sec. V-A)
++### Step 3. Equal-sparsity comparison with ClusterKV (Table IV) and measured sparsity (Sec. V-B)
+ 
+ ```bash
+-bash chay_du.sh test   # 2 questions per command, checks the pipeline
+-bash chay_du.sh A      # sparsity: first 40 questions, 1 seed, p = 70/80/90%
+-bash chay_du.sh B      # budget rule (ClusterKV vs. joint clustering) on validation, 3 seeds
+-python3 kept_pc.py --logs ../../SqueezedAttention-main/LongBench/logs_E1 --out ket_qua_cuoi/kept_pc
++bash chay_phan_bien.sh thu   # 2 questions, checks the pipeline and times one run
++bash chay_phan_bien.sh C1    # β = 0.3 with the budget rule on the test sets, 3 seeds, p = 70/80/90%
++bash chay_phan_bien.sh C2    # fraction of skipped tokens at p = 90% (first 40 questions, 1 seed)
++bash chay_phan_bien.sh bang  # no GPU: Table IV (paired bootstrap) and kept% from the logs
+ ```
+ 
++Table IV compares `pred_E1_b0_g0_s*_bgt` (ClusterKV, β = 0) with `pred_E1_b0.3_g0_s*_bgt` in the
++same code path. The skipped fraction is logged for the first layer only (`[SQDBG]`); read it with
++`python3 kept_pc.py --logs <LongBench>/logs_E1 --ca_lim` (Joint KVCluster) and
++`--logs <LongBench>/logs_SQ --ca_lim` (Squeezed Attention).
++
+ ### Step 4. Within-cluster Value variance (Sec. V-B, "Effect on the clusters")
+ 
+ ```bash
+@@ -236,7 +247,7 @@ SQ_SELECT_MODE=threshold ONLY=e1 SEEDS="0 1 2" BETAS="0.3" GAMMAS="0" \
+ | Variable | Values | Meaning |
+ |---|---|---|
+ | `BETA` | `0` … `1.2` | Value weight `β` (`0` = Squeezed Attention clusters) |
+-| `GAMMA` | `0`, `0.1` | optional variance-based score boost (Table II); `0` = off |
++| `GAMMA` | `0` | variance-based score boost, **not used in the paper**; keep `0` |
+ | `SQ_SELECT_MODE` | `threshold` / `budget` | Squeezed Attention rule / ClusterKV rule |
+ | `SQ_PERCENTILES` | `"0.7 0.8 0.9"` | compression targets `p` |
+ | `SQ_SEED` | `0`, `1`, `2` | K-means seed |
+@@ -253,12 +264,12 @@ Inside `SqueezedAttention-main/`:
+ | `LongBench/pred_baseline/` | All-KV |
+ | `LongBench/pred_s<seed>_thr/` | Squeezed Attention |
+ | `LongBench/pred_s<seed>_bgt/` | ClusterKV |
+-| `LongBench/pred_E1_b<β>_g<γ>_s<seed>_thr/` | Joint KVCluster (threshold rule) |
+-| `LongBench/pred_E1_b<β>_g<γ>_s<seed>_bgt/` | joint clustering with the budget rule |
+-| `Clusters-E1-b<β>-g<γ>-s<seed>/` | Joint KVCluster clusters |
++| `LongBench/pred_E1_b<β>_g0_s<seed>_thr/` | Joint KVCluster (threshold rule) |
++| `LongBench/pred_E1_b<β>_g0_s<seed>_bgt/` | joint clustering with the budget rule (Table IV) |
++| `Clusters-E1-b<β>-g0-s<seed>/` | Joint KVCluster clusters |
+ 
+ The `E1` prefix in folder names is kept from the first experiments so that existing results stay
+-readable; it means Joint KVCluster.
++readable; it means Joint KVCluster. The `g0` part records `γ = 0`; every result in the paper uses it.
+ 
+ ---
+ 
+@@ -266,11 +277,11 @@ readable; it means Joint KVCluster.
+ 
+ | Paper item | Script(s) | GPU |
+ |---|---|---|
+-| Validation sets (Sec. V-A) | `tao_tap_valid.py`, `tach_mfqa.py` | no |
++| Validation sets (Sec. IV) | `tao_tap_valid.py`, `tach_mfqa.py` | no |
+ | All runs, 3 seeds, validation + test | `chay_toan_bo_valid_test.sh` → `run_joint_kvcluster.sh`, `kiem_tra_du.py` | yes |
+-| Table I, Table II, pooled gain +0.56 F1 [+0.05, +1.08] | `phan_tich_heldout.py`, `kiem_tra_cau_hinh_chung.py`, `xuat_ket_qua.py` | no |
+-| Measured sparsity (Sec. IV) | `chay_du.sh A` → `run_repeat.sh`; `kept_pc.py` | yes |
+-| Budget rule on validation (Sec. V-A) | `chay_du.sh B` → `run_repeat.sh`, `aggregate_runs.py` | yes |
++| Table I, Table II, pooled gains (+0.56 F1 [+0.05, +1.08] on test) | `bang_chinh.py` (uses `thong_ke.py`, `xuat_ket_qua.py`) | no |
++| Measured sparsity (Sec. V-B) | `chay_du.sh A`, `chay_phan_bien.sh C2` → `run_repeat.sh`; `kept_pc.py` | yes |
++| Table IV, equal sparsity vs. ClusterKV | `chay_phan_bien.sh C1` → `run_repeat.sh`; `bang_iso_budget.py` | yes |
+ | Within-cluster Value variance (Sec. V-B) | `chay_phuong_sai.sh` → `do_phuong_sai_cum.py` | yes |
+ | Answer self-repetition (Sec. V-B) | `dem_lap.py` | no |
+ | Table III, runtime and memory | `chay_bang3.sh` (self-contained) | yes |
+@@ -282,9 +293,10 @@ readable; it means Joint KVCluster.
+ - **No memory saving.** The prototype masks the skipped tokens in eager PyTorch and keeps the
+   full KV cache resident. It reduces the KV entries read, not the memory footprint. Without a
+   sparse kernel, both threshold methods decode about 1.5× slower than All-KV.
+-- **Threshold rule ≠ target sparsity.** Under the threshold rule, `p` only sets the calibration
+-  quantile, so fewer tokens are skipped than `p` suggests. Use `SQ_DEBUG=1` and `kept_pc.py` to
+-  measure the actual fraction.
++- **Threshold rule ≠ target sparsity.** Under the threshold rule, `p` only sets the quantile
++  level `p/100` of `T_p`, so the fraction of skipped tokens varies from layer to layer and need
++  not equal `p`. Use `SQ_DEBUG=1` and `kept_pc.py` to measure it (`SQ_DEBUG_LAYER=-1` logs every
++  layer).
+ - **Determinism.** Decoding is greedy. The only source of randomness is the K-means
+   initialization (`SQ_SEED`). K-means on GPU uses `scatter_add_`, so re-clustering with the same
+   seed can differ slightly (≤ ~0.2 F1 observed).
+diff --git a/SqueezedAttention-main/LongBench/pred.py b/SqueezedAttention-main/LongBench/pred.py
+index 448d524..8c45fc8 100644
+--- a/SqueezedAttention-main/LongBench/pred.py
++++ b/SqueezedAttention-main/LongBench/pred.py
+@@ -59,7 +59,7 @@ def parse_args(args=None):
+     parser.add_argument("--load_4bit", action="store_true", help="Load model in 4-bit (W4A16)")
+     parser.add_argument("--load_awq", action="store_true", help="Load AWQ quantized model (only for Baseline)")
+     parser.add_argument("--awq_model_path", type=str, default=None, help="Path to AWQ quantized model")
+-    parser.add_argument("--gamma", type=float, default=0.3,
++    parser.add_argument("--gamma", type=float, default=0.0,
+                         help="Hệ số boost value-aware khi retrieve online (chỉ có tác dụng khi "
+                              "thư mục cụm có file normalized_variance_*.pt). Phải đặt cùng giá trị "
+                              "với --gamma của bước clustering.")
+@@ -167,7 +167,7 @@ def load_model_and_tokenizer(path, model_name, device, config_params, load_8bit=
+         config.percentile              = config_params["percentile"]
+         config.percentile_lower        = config_params["percentile_lower"]
+         config.obs_window              = config_params["obs_window"]
+-        config.value_aware_gamma       = config_params.get("value_aware_gamma", 0.3)
++        config.value_aware_gamma       = config_params.get("value_aware_gamma", 0.0)
+         config.use_value_aware = config_params.get("use_value_aware", True)
+ 
+ 
+diff --git a/SqueezedAttention-main/lay_tensor_buoc1.py b/SqueezedAttention-main/lay_tensor_buoc1.py
+deleted file mode 100644
+index b3732a8..0000000
+--- a/SqueezedAttention-main/lay_tensor_buoc1.py
++++ /dev/null
+@@ -1,233 +0,0 @@
+-"""
+-Lay tensor that cho Buoc 1 va ghi ket_qua_buoc1.jsonl (dung do_tuong_quan_boost.py).
+-
+-Dat file nay o thu muc SqueezedAttention-main/ (cung cho offline_clustering.py), chay tu do.
+-Quy trinh giong bai FJCAI:
+-  - nap model va cat prompt y het offline_clustering.py
+-  - buoc 0: forward toan bo prompt -> lay K, V tien to -> phan cum beta=0 (value_aware_kmeans,
+-    cung seed torch.manual_seed(seed*1000003 + dataidx) nhu offline_clustering.py)
+-  - sinh tham lam bang attention DAY DU; o moi buoc 1..steps, hook tung layer lay
+-    q cua token hien tai + toan bo K, V, roi goi phan_tich() cho moi muc ngan sach
+-  - chi do, KHONG anh huong qua trinh sinh
+-
+-Vi du (AWQ, 20 tai lieu val dau tien, seed 0, giu 30% va 10%):
+-  python lay_tensor_buoc1.py LLaMA-2-7B-32K --dataset qasper_val --limit 20 --seed 0 \
+-      --keep 0.3 0.1 --load_awq --awq_model_path <duong_dan_awq> --out ket_qua_buoc1.jsonl
+-"""
+-import argparse
+-import json
+-import os
+-import sys
+-import types
+-
+-import torch
+-
+-# ---- giong offline_clustering.py: custom transformers + bo qua model thieu cua autoawq ----
+-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "transformers", "src")))
+-
+-
+-class DummyRMSNorm:
+-    pass
+-
+-
+-class DummyModule(types.ModuleType):
+-    __file__ = "<dummy>"
+-    __loader__ = None
+-    __spec__ = None
+-
+-    def __getattr__(self, name):
+-        if name.startswith("__"):
+-            raise AttributeError(name)
+-        return DummyRMSNorm
+-
+-
+-for _m in ["gemma2", "phi3", "qwen3", "qwen2_moe", "mamba", "jamba"]:
+-    sys.modules[f"transformers.models.{_m}.modeling_{_m}"] = DummyModule(f"transformers.models.{_m}.modeling_{_m}")
+-    sys.modules[f"transformers.models.{_m}"] = DummyModule(f"transformers.models.{_m}")
+-
+-from transformers import AutoTokenizer, LlamaForCausalLM, LlamaConfig  # noqa: E402
+-
+-HERE = os.path.dirname(os.path.abspath(__file__))
+-LB = None
+-for p in (os.path.join(HERE, "value_aware_squeezed_project"),
+-          os.path.join(HERE, "value_aware_squeezed_project", "scripts"),
+-          os.path.abspath(os.path.join(HERE, "..", "value_aware_squeezed_project")),
+-          os.path.abspath(os.path.join(HERE, "..", "value_aware_squeezed_project", "scripts"))):
+-    if os.path.isdir(p):
+-        sys.path.append(p)
+-
+-from utils.model_parse import parse_model, get_layers  # noqa: E402
+-from squeezedattention.utils import truncate_fn  # noqa: E402
+-from value_aware.clustering import run_value_aware_clustering  # noqa: E402
+-from do_tuong_quan_boost import BoGhi  # noqa: E402
+-
+-
+-def tim_longbench(goi_y=None):
+-    """Tim thu muc LongBench/ (chua config/model2path.json) o cac cho hay gap."""
+-    ung_vien = [goi_y] if goi_y else []
+-    ung_vien += [os.path.join(HERE, "LongBench"), os.path.join(os.getcwd(), "LongBench"),
+-                 os.path.join(HERE, "..", "LongBench"),
+-                 os.path.join(HERE, "value_aware_squeezed_project", "LongBench"),
+-                 os.path.join(HERE, "..", "SqueezedAttention-main", "LongBench")]
+-    for c in ung_vien:
+-        if c and os.path.isfile(os.path.join(c, "config", "model2path.json")):
+-            return os.path.abspath(c)
+-    raise FileNotFoundError("Khong thay LongBench/config/model2path.json. Da thu:\n  "
+-                            + "\n  ".join(os.path.abspath(c) for c in ung_vien if c)
+-                            + "\nChay: find ~ -name model2path.json  roi truyen --longbench_dir <thu_muc_LongBench>")
+-
+-
+-def nap_model(args, DEV):
+-    model2path = json.load(open(os.path.join(LB, "config", "model2path.json")))
+-    model2maxlen = json.load(open(os.path.join(LB, "config", "model2maxlen.json")))
+-    model_path = model2path[args.model]
+-    tok = AutoTokenizer.from_pretrained(model_path, use_fast=False)
+-    if args.load_awq:
+-        cfg = LlamaConfig.from_pretrained(args.awq_model_path)
+-        orig = LlamaConfig.from_pretrained(model_path)
+-        if hasattr(orig, "rope_scaling"):
+-            cfg.rope_scaling = orig.rope_scaling
+-        if hasattr(orig, "max_position_embeddings"):
+-            cfg.max_position_embeddings = orig.max_position_embeddings
+-        cfg.return_qkv_states = True
+-        cfg._flash_attn_2_enabled = False
+-        cfg._attn_implementation = "sdpa"
+-        from transformers import AutoModelForCausalLM
+-        model = AutoModelForCausalLM.from_pretrained(
+-            args.awq_model_path, config=cfg, torch_dtype=torch.float16,
+-            device_map={"": DEV}, low_cpu_mem_usage=True)
+-    else:
+-        cfg = LlamaConfig.from_pretrained(model_path)
+-        cfg.return_qkv_states = True
+-        cfg._flash_attn_2_enabled = False
+-        cfg._attn_implementation = "sdpa"
+-        model = LlamaForCausalLM.from_pretrained(
+-            model_path, config=cfg, torch_dtype=torch.float16, device_map={"": DEV})
+-    model.eval()
+-    return model, tok, model2maxlen[args.model]
+-
+-
+-def nap_du_lieu(dataset):
+-    from datasets import load_dataset
+-    if dataset.endswith("_val"):
+-        f = os.path.join(LB, "data_val", dataset + ".jsonl")
+-        return load_dataset("json", data_files=f, split="train")
+-    return load_dataset("THUDM/LongBench", dataset, split="test")
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("model")
+-    ap.add_argument("--dataset", required=True)
+-    ap.add_argument("--limit", type=int, default=20)
+-    ap.add_argument("--seed", type=int, default=0)
+-    ap.add_argument("--keep", type=float, nargs="+", default=[0.3, 0.2, 0.1],
+-                    help="ty le giu (1-p): 0.3 0.2 0.1 = p 70/80/90%%")
+-    ap.add_argument("--keep_deep", type=float, nargs="*", default=[],
+-                    help="ngan sach L2+ cho moc dense L0-1 cung tong ngan sach; 32 layer: 0.2533 (ung 0.3), 0.04 (ung 0.1)")
+-    ap.add_argument("--steps", type=int, default=8, help="so buoc giai ma duoc do (sau token dau)")
+-    ap.add_argument("--percent_clusters", type=float, default=5)
+-    ap.add_argument("--observation_window", type=int, default=100)
+-    ap.add_argument("--layers", type=str, default="all", help="'all' hoac vd '0,1,2,15,31'")
+-    ap.add_argument("--device", type=int, default=0)
+-    ap.add_argument("--load_awq", action="store_true")
+-    ap.add_argument("--awq_model_path", type=str, default=None)
+-    ap.add_argument("--out", type=str, default="ket_qua_buoc1.jsonl")
+-    ap.add_argument("--longbench_dir", type=str, default=None,
+-                    help="thu muc LongBench/ (chua config/ va data_val/); mac dinh tu tim")
+-    args = ap.parse_args()
+-    global LB
+-    LB = tim_longbench(args.longbench_dir)
+-    print(f"[LongBench] {LB}", flush=True)
+-
+-    DEV = torch.device(f"cuda:{args.device}")
+-    model, tok, max_length = nap_model(args, DEV)
+-    layers = get_layers(model, parse_model(model))
+-    chon_layer = set(range(len(layers))) if args.layers == "all" else {int(x) for x in args.layers.split(",")}
+-
+-    ds_name = args.dataset
+-    base = ds_name[:-4] if ds_name.endswith("_val") else ds_name
+-    d2p = json.load(open(os.path.join(LB, "config", "dataset2prompt.json")))
+-    fmt = d2p[ds_name] if ds_name in d2p else d2p[base]
+-    fmt_only = d2p[ds_name + "_prompt"] if ds_name + "_prompt" in d2p else d2p[base + "_prompt"]
+-    data = nap_du_lieu(ds_name)
+-    obs = args.observation_window
+-    ghi = BoGhi(args.out)
+-
+-    # trang thai dung chung cho hook
+-    st = {"pha": None, "K": {}, "V": {}, "labels": None, "nvar": None, "vvar": None,
+-          "sp": 0, "doc": 0, "buoc": 0}
+-
+-    def tao_hook(li):
+-        def hook(module, inp, out):
+-            _, qkv, _ = out
+-            if qkv is None:
+-                return
+-            q, k, v = qkv                                      # (1, H, L, D), sau RoPE
+-            if st["pha"] == "phan_cum":
+-                st["K"][li] = k[:, :, :st["sp"]].detach()
+-                st["V"][li] = v[:, :, :st["sp"]].detach()
+-            elif st["pha"] == "do" and li in chon_layer:
+-                n_cum = st["sp"] - obs
+-                chung = dict(q=q[0, :, -1], K=k[0, :, :n_cum], V=v[0, :, :n_cum],
+-                             labels=st["labels"][li].squeeze(0),
+-                             nvar=st["nvar"][li].squeeze(0), vvar=st["vvar"][li].squeeze(0),
+-                             obs_len=obs, K_luon=k[0, :, n_cum:], V_luon=v[0, :, n_cum:])
+-                # moc "dense L0-1 cung tong ngan sach": chi can e0 cua L2+ o ngan sach nho hon
+-                if li >= 2:
+-                    for kd in args.keep_deep:
+-                        ghi.them(meta=dict(tap=ds_name, keep=kd, layer=li, buoc=st["buoc"],
+-                                           tai_lieu=st["doc"], seed=args.seed),
+-                                 keep_ratio=kd, chi_goc=True, **chung)
+-                for kr in args.keep:
+-                    ghi.them(
+-                        meta=dict(tap=ds_name, keep=kr, p=round(1 - kr, 2), layer=li, buoc=st["buoc"],
+-                                  tai_lieu=st["doc"], seed=args.seed),
+-                        q=q[0, :, -1], K=k[0, :, :n_cum], V=v[0, :, :n_cum],
+-                        labels=st["labels"][li].squeeze(0),
+-                        nvar=st["nvar"][li].squeeze(0), vvar=st["vvar"][li].squeeze(0),
+-                        keep_ratio=kr, obs_len=obs,
+-                        K_luon=k[0, :, n_cum:], V_luon=v[0, :, n_cum:])
+-        return hook
+-
+-    for i, lyr in enumerate(layers):
+-        lyr.self_attn.register_forward_hook(tao_hook(i))
+-
+-    for di, d in enumerate(data):
+-        if args.limit > 0 and di >= args.limit:
+-            break
+-        prompt, sp_len = truncate_fn(fmt.format(**d), fmt_only.format(**d), tok, max_length, ds_name, DEV)
+-        ids = tok(prompt, truncation=False, return_tensors="pt").input_ids.to(DEV)
+-        st.update(sp=sp_len, doc=di, K={}, V={})
+-        print(f"[doc {di}] len={ids.shape[1]} prefix={sp_len}", flush=True)
+-
+-        # buoc 0: forward day du, lay K/V tien to, phan cum beta = 0
+-        with torch.no_grad():
+-            st["pha"] = "phan_cum"
+-            logits = model(ids, use_cache=False).logits
+-        n_clusters = max(int(args.percent_clusters / 100.0 * (sp_len - obs)), 1)
+-        torch.manual_seed(args.seed * 1000003 + di)            # giong offline_clustering.py
+-        L = len(layers)
+-        _, _, lbl, vvar, nvar = run_value_aware_clustering(
+-            [st["K"][i] for i in range(L)], [st["V"][i] for i in range(L)],
+-            num_clusters=n_clusters, observation_window=obs, alpha=1.0, beta=0.0, device=DEV)
+-        st.update(labels=lbl, vvar=vvar, nvar=nvar, K={}, V={})
+-        torch.cuda.empty_cache()
+-
+-        # sinh tham lam bang attention day du, do o moi buoc 1..steps
+-        nxt = logits[0, -1].argmax().view(1, 1)
+-        for t in range(1, args.steps + 1):
+-            ids = torch.cat([ids, nxt], dim=1)
+-            st.update(pha="do", buoc=t)
+-            with torch.no_grad():
+-                logits = model(ids, use_cache=False).logits
+-            nxt = logits[0, -1].argmax().view(1, 1)
+-            del logits
+-            torch.cuda.empty_cache()
+-        st["pha"] = None
+-    ghi.dong()
+-    print(f"Xong. Tong hop: python value_aware_squeezed_project/scripts/do_tuong_quan_boost.py tong_hop {args.out}")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/SqueezedAttention-main/lay_tensor_vong2.py b/SqueezedAttention-main/lay_tensor_vong2.py
+deleted file mode 100644
+index 4392970..0000000
+--- a/SqueezedAttention-main/lay_tensor_vong2.py
++++ /dev/null
+@@ -1,236 +0,0 @@
+-"""
+-Lay tensor that cho Buoc 1 va ghi ket_qua_buoc1.jsonl (dung do_tuong_quan_boost.py).
+-
+-Dat file nay o thu muc SqueezedAttention-main/ (cung cho offline_clustering.py), chay tu do.
+-Quy trinh giong bai FJCAI:
+-  - nap model va cat prompt y het offline_clustering.py
+-  - buoc 0: forward toan bo prompt -> lay K, V tien to -> phan cum beta=0 (value_aware_kmeans,
+-    cung seed torch.manual_seed(seed*1000003 + dataidx) nhu offline_clustering.py)
+-  - sinh tham lam bang attention DAY DU; o moi buoc 1..steps, hook tung layer lay
+-    q cua token hien tai + toan bo K, V, roi goi phan_tich() cho moi muc ngan sach
+-  - chi do, KHONG anh huong qua trinh sinh
+-
+-Vi du (AWQ, 20 tai lieu val dau tien, seed 0, giu 30% va 10%):
+-  python lay_tensor_buoc1.py LLaMA-2-7B-32K --dataset qasper_val --limit 20 --seed 0 \
+-      --keep 0.3 0.1 --load_awq --awq_model_path <duong_dan_awq> --out ket_qua_buoc1.jsonl
+-"""
+-import argparse
+-import json
+-import os
+-import sys
+-import types
+-
+-import torch
+-
+-# ---- giong offline_clustering.py: custom transformers + bo qua model thieu cua autoawq ----
+-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "transformers", "src")))
+-
+-
+-class DummyRMSNorm:
+-    pass
+-
+-
+-class DummyModule(types.ModuleType):
+-    __file__ = "<dummy>"
+-    __loader__ = None
+-    __spec__ = None
+-
+-    def __getattr__(self, name):
+-        if name.startswith("__"):
+-            raise AttributeError(name)
+-        return DummyRMSNorm
+-
+-
+-for _m in ["gemma2", "phi3", "qwen3", "qwen2_moe", "mamba", "jamba"]:
+-    sys.modules[f"transformers.models.{_m}.modeling_{_m}"] = DummyModule(f"transformers.models.{_m}.modeling_{_m}")
+-    sys.modules[f"transformers.models.{_m}"] = DummyModule(f"transformers.models.{_m}")
+-
+-from transformers import AutoTokenizer, LlamaForCausalLM, LlamaConfig  # noqa: E402
+-
+-HERE = os.path.dirname(os.path.abspath(__file__))
+-LB = None
+-for p in (os.path.join(HERE, "value_aware_squeezed_project"),
+-          os.path.join(HERE, "value_aware_squeezed_project", "scripts"),
+-          os.path.abspath(os.path.join(HERE, "..", "value_aware_squeezed_project")),
+-          os.path.abspath(os.path.join(HERE, "..", "value_aware_squeezed_project", "scripts"))):
+-    if os.path.isdir(p):
+-        sys.path.append(p)
+-
+-from utils.model_parse import parse_model, get_layers  # noqa: E402
+-from squeezedattention.utils import truncate_fn  # noqa: E402
+-from value_aware.clustering import run_value_aware_clustering  # noqa: E402
+-sys.path.insert(0, HERE)  # uu tien file cung thu muc
+-from vong2_phan_tich import BoGhi, phan_tich  # noqa: E402
+-import inspect  # noqa: E402
+-assert "chi_goc" in inspect.signature(phan_tich).parameters, "vong2_phan_tich.py la ban cu"
+-
+-
+-def tim_longbench(goi_y=None):
+-    """Tim thu muc LongBench/ (chua config/model2path.json) o cac cho hay gap."""
+-    ung_vien = [goi_y] if goi_y else []
+-    ung_vien += [os.path.join(HERE, "LongBench"), os.path.join(os.getcwd(), "LongBench"),
+-                 os.path.join(HERE, "..", "LongBench"),
+-                 os.path.join(HERE, "value_aware_squeezed_project", "LongBench"),
+-                 os.path.join(HERE, "..", "SqueezedAttention-main", "LongBench")]
+-    for c in ung_vien:
+-        if c and os.path.isfile(os.path.join(c, "config", "model2path.json")):
+-            return os.path.abspath(c)
+-    raise FileNotFoundError("Khong thay LongBench/config/model2path.json. Da thu:\n  "
+-                            + "\n  ".join(os.path.abspath(c) for c in ung_vien if c)
+-                            + "\nChay: find ~ -name model2path.json  roi truyen --longbench_dir <thu_muc_LongBench>")
+-
+-
+-def nap_model(args, DEV):
+-    model2path = json.load(open(os.path.join(LB, "config", "model2path.json")))
+-    model2maxlen = json.load(open(os.path.join(LB, "config", "model2maxlen.json")))
+-    model_path = model2path[args.model]
+-    tok = AutoTokenizer.from_pretrained(model_path, use_fast=False)
+-    if args.load_awq:
+-        cfg = LlamaConfig.from_pretrained(args.awq_model_path)
+-        orig = LlamaConfig.from_pretrained(model_path)
+-        if hasattr(orig, "rope_scaling"):
+-            cfg.rope_scaling = orig.rope_scaling
+-        if hasattr(orig, "max_position_embeddings"):
+-            cfg.max_position_embeddings = orig.max_position_embeddings
+-        cfg.return_qkv_states = True
+-        cfg._flash_attn_2_enabled = False
+-        cfg._attn_implementation = "sdpa"
+-        from transformers import AutoModelForCausalLM
+-        model = AutoModelForCausalLM.from_pretrained(
+-            args.awq_model_path, config=cfg, torch_dtype=torch.float16,
+-            device_map={"": DEV}, low_cpu_mem_usage=True)
+-    else:
+-        cfg = LlamaConfig.from_pretrained(model_path)
+-        cfg.return_qkv_states = True
+-        cfg._flash_attn_2_enabled = False
+-        cfg._attn_implementation = "sdpa"
+-        model = LlamaForCausalLM.from_pretrained(
+-            model_path, config=cfg, torch_dtype=torch.float16, device_map={"": DEV})
+-    model.eval()
+-    return model, tok, model2maxlen[args.model]
+-
+-
+-def nap_du_lieu(dataset):
+-    from datasets import load_dataset
+-    if dataset.endswith("_val"):
+-        f = os.path.join(LB, "data_val", dataset + ".jsonl")
+-        return load_dataset("json", data_files=f, split="train")
+-    return load_dataset("THUDM/LongBench", dataset, split="test")
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("model")
+-    ap.add_argument("--dataset", required=True)
+-    ap.add_argument("--limit", type=int, default=20)
+-    ap.add_argument("--seed", type=int, default=0)
+-    ap.add_argument("--keep", type=float, nargs="+", default=[0.3, 0.2, 0.1],
+-                    help="ty le giu (1-p): 0.3 0.2 0.1 = p 70/80/90%%")
+-    ap.add_argument("--keep_deep", type=float, nargs="*", default=[],
+-                    help="ngan sach L2+ cho moc dense L0-1 cung tong ngan sach; 32 layer: 0.2533 (ung 0.3), 0.04 (ung 0.1)")
+-    ap.add_argument("--steps", type=int, default=8, help="so buoc giai ma duoc do (sau token dau)")
+-    ap.add_argument("--percent_clusters", type=float, default=5)
+-    ap.add_argument("--observation_window", type=int, default=100)
+-    ap.add_argument("--layers", type=str, default="all", help="'all' hoac vd '0,1,2,15,31'")
+-    ap.add_argument("--device", type=int, default=0)
+-    ap.add_argument("--load_awq", action="store_true")
+-    ap.add_argument("--awq_model_path", type=str, default=None)
+-    ap.add_argument("--out", type=str, default="ket_qua_buoc1.jsonl")
+-    ap.add_argument("--longbench_dir", type=str, default=None,
+-                    help="thu muc LongBench/ (chua config/ va data_val/); mac dinh tu tim")
+-    args = ap.parse_args()
+-    global LB
+-    LB = tim_longbench(args.longbench_dir)
+-    print(f"[LongBench] {LB}", flush=True)
+-
+-    DEV = torch.device(f"cuda:{args.device}")
+-    model, tok, max_length = nap_model(args, DEV)
+-    layers = get_layers(model, parse_model(model))
+-    chon_layer = set(range(len(layers))) if args.layers == "all" else {int(x) for x in args.layers.split(",")}
+-
+-    ds_name = args.dataset
+-    base = ds_name[:-4] if ds_name.endswith("_val") else ds_name
+-    d2p = json.load(open(os.path.join(LB, "config", "dataset2prompt.json")))
+-    fmt = d2p[ds_name] if ds_name in d2p else d2p[base]
+-    fmt_only = d2p[ds_name + "_prompt"] if ds_name + "_prompt" in d2p else d2p[base + "_prompt"]
+-    data = nap_du_lieu(ds_name)
+-    obs = args.observation_window
+-    ghi = BoGhi(args.out)
+-
+-    # trang thai dung chung cho hook
+-    st = {"pha": None, "K": {}, "V": {}, "labels": None, "nvar": None, "vvar": None,
+-          "sp": 0, "doc": 0, "buoc": 0}
+-
+-    def tao_hook(li):
+-        def hook(module, inp, out):
+-            _, qkv, _ = out
+-            if qkv is None:
+-                return
+-            q, k, v = qkv                                      # (1, H, L, D), sau RoPE
+-            if st["pha"] == "phan_cum":
+-                st["K"][li] = k[:, :, :st["sp"]].detach()
+-                st["V"][li] = v[:, :, :st["sp"]].detach()
+-            elif st["pha"] == "do" and li in chon_layer:
+-                n_cum = st["sp"] - obs
+-                chung = dict(q=q[0, :, -1], K=k[0, :, :n_cum], V=v[0, :, :n_cum],
+-                             labels=st["labels"][li].squeeze(0),
+-                             nvar=st["nvar"][li].squeeze(0), vvar=st["vvar"][li].squeeze(0),
+-                             obs_len=obs, K_luon=k[0, :, n_cum:], V_luon=v[0, :, n_cum:])
+-                # moc "dense L0-1 cung tong ngan sach": chi can e0 cua L2+ o ngan sach nho hon
+-                if li >= 2:
+-                    for kd in args.keep_deep:
+-                        ghi.them(meta=dict(tap=ds_name, keep=kd, layer=li, buoc=st["buoc"],
+-                                           tai_lieu=st["doc"], seed=args.seed),
+-                                 keep_ratio=kd, chi_goc=True, **chung)
+-                for kr in args.keep:
+-                    ghi.them(
+-                        meta=dict(tap=ds_name, keep=kr, p=round(1 - kr, 2), layer=li, buoc=st["buoc"],
+-                                  tai_lieu=st["doc"], seed=args.seed),
+-                        q=q[0, :, -1], K=k[0, :, :n_cum], V=v[0, :, :n_cum],
+-                        labels=st["labels"][li].squeeze(0),
+-                        nvar=st["nvar"][li].squeeze(0), vvar=st["vvar"][li].squeeze(0),
+-                        keep_ratio=kr, obs_len=obs,
+-                        K_luon=k[0, :, n_cum:], V_luon=v[0, :, n_cum:])
+-        return hook
+-
+-    for i, lyr in enumerate(layers):
+-        lyr.self_attn.register_forward_hook(tao_hook(i))
+-
+-    for di, d in enumerate(data):
+-        if args.limit > 0 and di >= args.limit:
+-            break
+-        prompt, sp_len = truncate_fn(fmt.format(**d), fmt_only.format(**d), tok, max_length, ds_name, DEV)
+-        ids = tok(prompt, truncation=False, return_tensors="pt").input_ids.to(DEV)
+-        st.update(sp=sp_len, doc=di, K={}, V={})
+-        print(f"[doc {di}] len={ids.shape[1]} prefix={sp_len}", flush=True)
+-
+-        # buoc 0: forward day du, lay K/V tien to, phan cum beta = 0
+-        with torch.no_grad():
+-            st["pha"] = "phan_cum"
+-            logits = model(ids, use_cache=False).logits
+-        n_clusters = max(int(args.percent_clusters / 100.0 * (sp_len - obs)), 1)
+-        torch.manual_seed(args.seed * 1000003 + di)            # giong offline_clustering.py
+-        L = len(layers)
+-        _, _, lbl, vvar, nvar = run_value_aware_clustering(
+-            [st["K"][i] for i in range(L)], [st["V"][i] for i in range(L)],
+-            num_clusters=n_clusters, observation_window=obs, alpha=1.0, beta=0.0, device=DEV)
+-        st.update(labels=lbl, vvar=vvar, nvar=nvar, K={}, V={})
+-        torch.cuda.empty_cache()
+-
+-        # sinh tham lam bang attention day du, do o moi buoc 1..steps
+-        nxt = logits[0, -1].argmax().view(1, 1)
+-        for t in range(1, args.steps + 1):
+-            ids = torch.cat([ids, nxt], dim=1)
+-            st.update(pha="do", buoc=t)
+-            with torch.no_grad():
+-                logits = model(ids, use_cache=False).logits
+-            nxt = logits[0, -1].argmax().view(1, 1)
+-            del logits
+-            torch.cuda.empty_cache()
+-        st["pha"] = None
+-    ghi.dong()
+-    print(f"Xong. Tong hop: python vong2_phan_tich.py tong_hop {args.out}")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/SqueezedAttention-main/transformers/src/transformers/models/llama/modeling_llama.py b/SqueezedAttention-main/transformers/src/transformers/models/llama/modeling_llama.py
+index ee2d95c..b3c37c5 100644
+--- a/SqueezedAttention-main/transformers/src/transformers/models/llama/modeling_llama.py
++++ b/SqueezedAttention-main/transformers/src/transformers/models/llama/modeling_llama.py
+@@ -311,7 +311,7 @@ class LlamaAttention(nn.Module):
+         self.percentile = getattr(config, "percentile", 0.7)
+         # Hệ số boost value-aware (INTEGRATION.md, Mức 3). Đọc từ config để giá trị
+         # truyền qua CLI thật sự tới được lúc suy luận, thay vì hard-code.
+-        self.value_aware_gamma = float(getattr(config, "value_aware_gamma", 0.3))
++        self.value_aware_gamma = float(getattr(config, "value_aware_gamma", 0.0))
+         self.use_value_aware = bool(getattr(config, "use_value_aware", True))
+         
+     def _init_rope(self):
+diff --git a/SqueezedAttention-main/transformers/src/transformers/models/llama/run_joint_kvcluster.sh b/SqueezedAttention-main/transformers/src/transformers/models/llama/run_joint_kvcluster.sh
+deleted file mode 100644
+index d6729a3..0000000
+--- a/SqueezedAttention-main/transformers/src/transformers/models/llama/run_joint_kvcluster.sh
++++ /dev/null
+@@ -1,432 +0,0 @@
+-#!/bin/bash
+-
+-# ==============================================================================
+-# run_joint_kvcluster.sh — PIPELINE Joint KVCluster (gom cum chung Key-Value)
+-# Ten thu muc ket qua van giu tien to E1 (Clusters-E1-*, pred_E1_*) de khop du lieu cu.
+-# ==============================================================================
+-# Pipeline 4 bước:
+-#   1. Offline Clustering VALUE-AWARE → Clusters-E1-b<BETA>-s<SEED>/
+-#   2. Pred (Baseline full KV + E1)
+-#   3. Eval cả 2
+-#   4. Bảng kết quả: Baseline vs E1
+-# ==============================================================================
+-
+-set -e          # Dừng ngay nếu có lỗi
+-set -o pipefail # để lỗi của python không bị 'tee' che mất
+-
+-# ─── PATH SETUP ───────────────────────────────────────────────────────────────
+-SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # thu muc chua script nay
+-VA_PROJECT="${VA_PROJECT:-$(dirname "$SCRIPTS")}"
+-REPO="${REPO:-$(dirname "$VA_PROJECT")/SqueezedAttention-main}"
+-AWQ_MODEL_PATH="${AWQ_MODEL_PATH:-$HOME/models/LLaMA-2-7B-32K-AWQ}"
+-export REPO VA_PROJECT AWQ_MODEL_PATH
+-
+-# Auto-fix: đảm bảo đúng phiên bản mỗi khi Colab reset runtime
+-#   huggingface-hub<1.0  -> transformers 4.40 (fork trong repo) mới import được is_offline_mode
+-#   datasets<4.0         -> datasets 4.x đã bỏ script-dataset, LongBench.py sẽ lỗi
+-if [ "${SQ_PIP:-0}" = "1" ]; then
+-    python -m pip install huggingface-hub==0.25.0 "datasets<4.0" -q
+-fi
+-
+-# ---- CHOT AWQ_TEMPERATURE ----------------------------------------------
+-# T chia score o CA buoc hieu chuan nguong (clustering.py) LAN buoc suy luan
+-# (modeling_llama.py). Khac 1.0 la khong con dung cong thuc bai bao. Tren shell
+-# local, mot lan `export` song suot phien -> chot cung o day.
+-if [ -n "${AWQ_TEMPERATURE}" ] && [ "${AWQ_TEMPERATURE}" != "1.0" ]; then
+-    echo "[CANH BAO] AWQ_TEMPERATURE=${AWQ_TEMPERATURE} (khac 1.0) -> ep ve 1.0."
+-fi
+-export AWQ_TEMPERATURE=1.0
+-
+-export PYTHONPATH="${VA_PROJECT}:${REPO}/transformers/src:${REPO}:$PYTHONPATH"
+-export HF_HUB_OFFLINE=0
+-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+-TORCH_LIB=$(python -c "import torch, os; print(os.path.dirname(torch.__file__) + '/lib')")
+-NVIDIA_LIB=$(python -c "import os, site; print(os.path.join(site.getsitepackages()[0], 'nvidia', 'cuda_runtime', 'lib'))")
+-export LD_LIBRARY_PATH=$NVIDIA_LIB:$TORCH_LIB:${CONDA_PREFIX}/lib:/usr/local/cuda/lib64:$LD_LIBRARY_PATH
+-PYTHON="python"
+-
+-# ─── DEBUG ───────────────────────────────────────────────────────────────────
+-# SQ_DEBUG=1 -> modeling_llama.py in ra dòng [SQDBG] mỗi lần chọn cụm,
+-# cho biết thực tế giữ lại bao nhiêu % token so với mục tiêu (1 - percentile).
+-# Tắt bằng:  SQ_DEBUG=0 bash run_joint_kvcluster.sh
+-export SQ_DEBUG=${SQ_DEBUG:-1}
+-export SQ_DEBUG_LAYER=${SQ_DEBUG_LAYER:-0}
+-LOG_DIR="${REPO}/LongBench/logs_E1"
+-mkdir -p "$LOG_DIR"
+-
+-# ─── SEED ────────────────────────────────────────────────────────────────────
+-# Đổi SQ_SEED -> khởi tạo k-means khác -> cluster khác -> điểm khác.
+-# Chạy nhiều seed rồi lấy mean/std. Mỗi seed có thư mục riêng.
+-SEED=${SQ_SEED:-0}
+-export SQ_SEED=$SEED
+-
+-# ─── CHẾ ĐỘ CHỌN CỤM ─────────────────────────────────────────────────────────
+-#   budget    (mặc định) — cắt cứng (1-percentile) token mỗi head. So sánh
+-#                          iso-budget, dùng để ĐO CẢI TIẾN.
+-#   threshold — đúng công thức S_i > T của bài báo. Số token giữ lại KHÔNG bị
+-#                          ràng buộc, dùng để TÁI LẬP bài báo.
+-# Hai chế độ ghi vào thư mục pred KHÁC NHAU (đuôi _thr) để không đè lên nhau.
+-export SQ_SELECT_MODE="${SQ_SELECT_MODE:-budget}"
+-case "$SQ_SELECT_MODE" in
+-  threshold) MODE_TAG="_thr" ;;
+-  adaptive)  MODE_TAG="_adp" ;;
+-  budget)    MODE_TAG="_bgt" ;;
+-  *) echo "!! SQ_SELECT_MODE khong hop le: '$SQ_SELECT_MODE'"
+-     echo "   Chi nhan: threshold | budget | adaptive"; exit 1 ;;
+-esac
+-
+-# ─── CHẠY THỬ NHANH ──────────────────────────────────────────────────────────
+-# SQ_LIMIT=2  -> chỉ cluster + pred 2 mẫu đầu, để kiểm tra đường ống (seed,
+-# gamma, kept%) trong vài phút trước khi đốt hàng giờ GPU.
+-# Kết quả chạy thử ghi vào thư mục RIÊNG (đuôi -lim<N>). Bắt buộc phải tách,
+-# nếu không thư mục cluster thật sẽ "có file" sau lần chạy thử rồi bị [SKIP],
+-# và pred sẽ chết vì FileNotFoundError khi chạm mẫu thứ 3 chưa có cụm.
+-LIMIT=${SQ_LIMIT:-0}
+-if [ "$LIMIT" -gt 0 ]; then
+-    SUFFIX="-lim${LIMIT}"
+-    LIMIT_CLUSTER_ARG="--max_samples $LIMIT"
+-    LIMIT_PRED_ARG="--limit $LIMIT"
+-    echo "⚡ CHẠY THỬ: chỉ $LIMIT mẫu. Kết quả KHÔNG dùng để báo cáo."
+-else
+-    SUFFIX=""
+-    LIMIT_CLUSTER_ARG=""
+-    LIMIT_PRED_ARG=""
+-fi
+-
+-# ─── CẤU HÌNH ────────────────────────────────────────────────────────────────
+-MODEL_NAME="LLaMA-2-7B-32K"
+-# Cho phép runner truyền danh sách dataset: SQ_DATASETS="qasper narrativeqa"
+-read -r -a DATASETS <<< "${SQ_DATASETS:-qasper}"
+-PERC_CLUSTERS=5
+-# Cho phép runner truyền danh sách mức nén: SQ_PERCENTILES="0.7" bash ...
+-read -r -a PERCENTILES <<< "${SQ_PERCENTILES:-0.7}"
+-OBS_WINDOW=100
+-
+-# Value-Aware params
+-ALPHA=1.0       # Trọng số K trong joint K-V clustering
+-BETA=${BETA:-0.05}       # Trọng số V (E1: Có bật Joint K-V)
+-GAMMA=${GAMMA:-0.1}       # Boost variance (S_i *= 1 + gamma*sigma_chuan_hoa).
+-                # LƯU Ý VỀ TÊN GỌI: gamma đã được nối thật tới lúc suy luận qua
+-                # pred.py --gamma. Ablation gốc định nghĩa E1 = CHỈ joint K-V,
+-                # tức gamma = 0.0; đặt khác 0 là đang chạy E1+E2 gộp. Vẫn hợp lệ,
+-                # nhưng khi viết luận văn phải gọi đúng tên, nếu không sẽ không
+-                # tách được đóng góp của joint K-V và của variance boost.
+-
+-if [ "${SQ_PLACEBO:-0}" = "1" ]; then SUFFIX="${SUFFIX}-placebo"; fi
+-
+-# ─── ĐƯỜNG DẪN GẮN THAM SỐ ───────────────────────────────────────────────────
+-# QUAN TRỌNG: beta đổi nhãn k-means nên MỖI beta phải có thư mục cluster RIÊNG,
+-# nếu không phần [SKIP] sẽ âm thầm dùng lại cluster của beta cũ.
+-# gamma CO doi cluster-dir: --gamma di vao run_value_aware_global_threshold
+-# nen T (global_threshold_*.pt) phu thuoc gamma va nam TRONG thu muc cluster.
+-PATH_TO_CLUSTERS_VA="${REPO}/Clusters-E1-b${BETA}-g${GAMMA}-s${SEED}${SUFFIX}/"
+-VB_TAG=""
+-if [ -n "${SQ_VBLEND:-}" ]; then VB_TAG="_vb${SQ_VBLEND}"; fi
+-if [ "${SQ_VSHUF:-0}" = "1" ]; then VB_TAG="${VB_TAG}_shuf"; fi
+-if [ -n "${SQ_VMODE:-}" ]; then VB_TAG="${VB_TAG}_${SQ_VMODE}"; fi
+-# Boost theo layer: SQ_GAMMA_LAYERS="0,1" -> thu muc ket qua co duoi _gl0-1 (khong de len ban boost moi layer)
+-if [ -n "${SQ_GAMMA_LAYERS:-}" ]; then VB_TAG="${VB_TAG}_gl${SQ_GAMMA_LAYERS//,/-}"; fi
+-export SQ_GAMMA_LAYERS="${SQ_GAMMA_LAYERS:-}"
+-PRED_DIR_E1="pred_E1_b${BETA}_g${GAMMA}_s${SEED}${SUFFIX}${MODE_TAG}${VB_TAG}"
+-
+-echo "========================================================="
+-echo "  PIPELINE ABLATION: E1 (Joint K-V Clustering)"
+-echo "  Model:      $MODEL_NAME"
+-echo "  Datasets:   ${DATASETS[*]}"
+-echo "  Centroids:  ${PERC_CLUSTERS}%"
+-echo "  Pruning:    ${PERCENTILES[*]}"
+-echo "  VA params:  α=$ALPHA β=$BETA γ=$GAMMA  seed=$SEED"
+-echo "  Clusters:   $PATH_TO_CLUSTERS_VA"
+-echo "  Pred out:   LongBench/${PRED_DIR_E1}/"
+-echo "========================================================="
+-
+-# ═════════════════════════════════════════════════════════════════════════════
+-# BƯỚC 1: OFFLINE CLUSTERING VALUE-AWARE
+-# ═════════════════════════════════════════════════════════════════════════════
+-echo ""
+-echo "========================================================="
+-echo ">>> BƯỚC 1: Clustering E1 cho: ${DATASETS[*]}"
+-echo "========================================================="
+-
+-cd "$REPO"
+-for DATASET in "${DATASETS[@]}"; do
+-    CLUSTERS_DIR="${PATH_TO_CLUSTERS_VA}${DATASET}/"
+-    mkdir -p "$CLUSTERS_DIR"
+-
+-    # ── [VA cum an toan] ─────────────────────────────────────────────────
+-    # Co hoan tat: chi tao khi clustering THUC SU chay xong. Thu muc khong
+-    # rong KHONG con duoc coi la "da xong" — vi log va file .pt do dang cung
+-    # lam no khong rong.
+-    CO_HOAN_TAT="${CLUSTERS_DIR}/.hoan_tat"
+-    CUM_LOG="${LOG_DIR}/clustering_${DATASET}_b${BETA}_g${GAMMA}_s${SEED}${SUFFIX}.log"
+-    mkdir -p "$LOG_DIR"
+-
+-    if [ -f "$CO_HOAN_TAT" ]; then
+-        _N_PT=$(ls "${CLUSTERS_DIR}"/centroids_labels_dict_*.pt 2>/dev/null | wc -l)
+-        echo "✅ [SKIP] Cluster E1 ${DATASET} da hoan tat (${_N_PT} mau)."
+-    else
+-        if [ -n "$(ls -A "$CLUSTERS_DIR" 2>/dev/null)" ]; then
+-            _N_CU=$(ls "${CLUSTERS_DIR}"/centroids_labels_dict_*.pt 2>/dev/null | wc -l)
+-            echo "⚠️  [DON] ${CLUSTERS_DIR} co du lieu nhung THIEU co hoan tat"
+-            echo "    -> bo cum do dang (${_N_CU} mau). Xoa va cum lai tu dau."
+-            rm -f "${CLUSTERS_DIR}"/*.pt "${CLUSTERS_DIR}"/clustering.log
+-        fi
+-        echo "🔄 [RUN] Clustering E1 cho: ${DATASET}..."
+-        $PYTHON "${VA_PROJECT}/patches/offline_clustering_value_aware.py" "$MODEL_NAME" \
+-            --dataset "$DATASET" \
+-            --percent_clusters $PERC_CLUSTERS \
+-            --observation_window $OBS_WINDOW \
+-            --alpha $ALPHA \
+-            --beta $BETA \
+-            --gamma $GAMMA \
+-            --seed $SEED \
+-            $LIMIT_CLUSTER_ARG \
+-            --output_path "$CLUSTERS_DIR" \
+-            --device 0 \
+-            --load_awq \
+-            --awq_model_path "$AWQ_MODEL_PATH" 2>&1 | tee "$CUM_LOG"
+-
+-        # PIPESTATUS[0] = ma loi cua PYTHON. $? o day la ma loi cua tee,
+-        # gan nhu luon bang 0 nen khong bao gio bat duoc that bai.
+-        _MA=${PIPESTATUS[0]}
+-        if [ "$_MA" -ne 0 ]; then
+-            echo "❌ [ERROR] Clustering E1 that bai cho ${DATASET} (ma $_MA)!"
+-            echo "    Log: $CUM_LOG"
+-            echo "    Bo cum do dang GIU NGUYEN de xem, nhung KHONG co co hoan"
+-            echo "    tat nen lan chay sau se tu don va cum lai."
+-            exit 1
+-        fi
+-        _N_PT=$(ls "${CLUSTERS_DIR}"/centroids_labels_dict_*.pt 2>/dev/null | wc -l)
+-        if [ "$_N_PT" -eq 0 ]; then
+-            echo "❌ [ERROR] Clustering bao thanh cong nhung KHONG co file .pt nao."
+-            echo "    Log: $CUM_LOG"
+-            exit 1
+-        fi
+-        touch "$CO_HOAN_TAT"
+-        echo "✅ [DONE] Clustering E1 xong cho ${DATASET} — ${_N_PT} mau."
+-    fi
+-    # ── [het VA cum an toan] ─────────────────────────────────────────────
+-done
+-
+-# ═════════════════════════════════════════════════════════════════════════════
+-# BƯỚC 2 & 3: PRED + EVAL (Baseline full KV + E1)
+-# ═════════════════════════════════════════════════════════════════════════════
+-cd "${REPO}/LongBench"
+-
+-for DATASET in "${DATASETS[@]}"; do
+-    echo ""
+-    echo "========================================================="
+-    echo ">>> BƯỚC 2 & 3: Xử lý dataset: ${DATASET}"
+-    echo "========================================================="
+-
+-    # ─── (A) Baseline: Full KV (TẠM TẮT ĐỂ TIẾT KIỆM THỜI GIAN TUNING) ───
+-    # BASELINE_FILE="pred/${MODEL_NAME}_baseline/${DATASET}.jsonl"
+-    # if [ -f "$BASELINE_FILE" ]; then
+-    #     echo "✅ [SKIP] Baseline đã có: ${BASELINE_FILE}"
+-    # else
+-    #     echo "🚀 Chạy Baseline (Full KV)..."
+-    #     PRED_DIR=pred $PYTHON pred.py --model $MODEL_NAME --task $DATASET --load_awq --awq_model_path "$AWQ_MODEL_PATH"
+-    #     PRED_DIR=pred $PYTHON eval.py --model $MODEL_NAME
+-    # fi
+-
+-    # ─── (B) E1 (lưu vào ${PRED_DIR_E1}/) ───
+-    for PERCENTILE in "${PERCENTILES[@]}"; do
+-        VA_RESULT="${PRED_DIR_E1}/${MODEL_NAME}_PC${PERC_CLUSTERS}_PERC${PERCENTILE}/${DATASET}.jsonl"
+-
+-        if [ -f "$VA_RESULT" ]; then
+-            echo "✅ [SKIP] E1 (${PERCENTILE}) đã có: ${VA_RESULT}"
+-            continue
+-        fi
+-
+-        echo "🚀 Chạy E1 (Pruning: ${PERCENTILE})..."
+-        PRED_LOG="${LOG_DIR}/${DATASET}_b${BETA}_g${GAMMA}_s${SEED}${SUFFIX}${MODE_TAG}_PERC${PERCENTILE}.log"
+-        SQ_TAG="E1 ${DATASET} s${SEED} p${PERCENTILE}" \
+-        PRED_DIR=$PRED_DIR_E1 $PYTHON pred.py \
+-            --model $MODEL_NAME \
+-            --use_centroids \
+-            --percentile $PERCENTILE \
+-            --percent_clusters $PERC_CLUSTERS \
+-            --path_to_clusters "$PATH_TO_CLUSTERS_VA" \
+-            --obs_window $OBS_WINDOW \
+-            --gamma $GAMMA \
+-            $LIMIT_PRED_ARG \
+-            --task $DATASET \
+-            --load_awq \
+-            --awq_model_path $AWQ_MODEL_PATH 2>&1 | tee "$PRED_LOG"
+-
+-        # Tóm tắt nhanh kept% của riêng mức nén này.
+-        # Truyền tham số qua biến môi trường, KHÔNG nội suy vào mã Python,
+-        # để không dính lỗi lồng dấu nháy trong heredoc/-c.
+-        if [ "$SQ_DEBUG" = "1" ]; then
+-            SQ_LOG="$PRED_LOG" SQ_PCT="$PERCENTILE" $PYTHON <<'PYDBG'
+-import os, re
+-log, pct = os.environ["SQ_LOG"], float(os.environ["SQ_PCT"])
+-ks = []
+-for line in open(log, errors="ignore"):
+-    if "[SQDBG]" in line:
+-        m = re.search(r"kept=([0-9.]+)", line)
+-        if m:
+-            ks.append(float(m.group(1)))
+-if ks:
+-    ks.sort()
+-    n = len(ks)
+-    print(f"   kept: mean={sum(ks)/n:.2%}  min={ks[0]:.2%}  p50={ks[n//2]:.2%}  "
+-          f"max={ks[-1]:.2%}  (target={1-pct:.2%}, n={n})")
+-else:
+-    print("   [!] khong thay dong [SQDBG] - SQ_DEBUG chua toi duoc modeling_llama.py?")
+-PYDBG
+-        fi
+-
+-        PRED_DIR=$PRED_DIR_E1 $PYTHON eval.py \
+-            --model $MODEL_NAME \
+-            --use_centroids \
+-            --percentile $PERCENTILE \
+-            --percent_clusters $PERC_CLUSTERS
+-    done
+-done
+-
+-# ═════════════════════════════════════════════════════════════════════════════
+-# BƯỚC 4: BẢNG KẾT QUẢ SO SÁNH
+-# ═════════════════════════════════════════════════════════════════════════════
+-echo ""
+-echo "========================================================="
+-echo ">>> KIỂM TRA NHANH — CHỈ RIÊNG SEED $SEED  (KHÔNG DÙNG ĐỂ BÁO CÁO)"
+-echo "========================================================="
+-echo "    Đây là điểm của MỘT seed duy nhất. Một seed có thể cho kết luận"
+-echo "    ngược hẳn với trung bình 3 seed — đã gặp thật trong dự án này."
+-echo "    Số để báo cáo nằm ở BẢNG 1/2/3 do aggregate_runs.py in ra."
+-echo "========================================================="
+-
+-# Truyền cấu hình sang khối Python qua biến môi trường, để bảng luôn bám theo
+-# PERCENTILES/PERC_CLUSTERS ở đầu file thay vì viết cứng hai nơi.
+-export PCT_LIST=$(IFS=,; echo "${PERCENTILES[*]}")
+-export PRED_DIR_E1 SEED
+-export PC_VAL=$PERC_CLUSTERS
+-
+-$PYTHON <<PYEOF
+-import json, os
+-model = "$MODEL_NAME"
+-datasets = ["qasper"]
+-percentiles = [float(x) for x in os.environ["PCT_LIST"].split(",")]
+-pc = int(os.environ["PC_VAL"])
+-
+-print(f"{'Config':<25} {'Budget':<8} " + " ".join([f"{d[:4].upper():<10}" for d in datasets]))
+-print("=" * 60)
+-
+-def get_score(base_dir, d_name, conf_dir):
+-    """Đọc điểm từ result.json hoặc {dataset}.json"""
+-    r = f"{base_dir}/{conf_dir}/result.json"
+-    if os.path.exists(r):
+-        with open(r) as f:
+-            data = json.load(f)
+-            return data.get(d_name, data.get("score", "N/A"))
+-    p = f"{base_dir}/{conf_dir}/{d_name}.json"
+-    if os.path.exists(p):
+-        with open(p) as f: return json.load(f).get("score", "N/A")
+-    return "N/A"
+-
+-def get_baseline(d_name):
+-    """Baseline full-KV: run_offline_clustering.sh ghi vào pred_baseline/,
+-    bố cục cũ để ở pred/. Thử lần lượt cả hai thay vì trả N/A ngay."""
+-    for bd in ("pred_baseline", "pred"):
+-        v = get_score(bd, d_name, f"{model}_baseline")
+-        if v != "N/A":
+-            return v
+-    return "N/A"
+-
+-# ─── Baseline (Full KV) ───
+-base_scores = [get_baseline(d) for d in datasets]
+-print(f"{'Baseline (Full KV)':<25} {'1.000':<8} " + " ".join([f"{s:<10}" for s in base_scores]))
+-print("-" * 60)
+-
+-# ─── E1 ───
+-for p in percentiles:
+-    conf = f"{model}_PC{pc}_PERC{p}"
+-    sq_scores = [get_score(os.environ["PRED_DIR_E1"], d, conf) for d in datasets]
+-    # Budget = % KV cache phải nạp. Centroid chỉ lưu KEY, không lưu value,
+-    # nên overhead metadata = pc/2 chứ không phải pc (bài báo, muc 6.1:
+-    # 'centroids 5%% -> metadata overhead 2.5%% ... only centroids for the
+-    # keys and not the values'). Nhờ vậy Sq-70%% ra 0.325 đúng như Table 2.
+-    budget = (pc / 200.0) + (1.0 - p)
+-    print(f"{'E1-'+str(int(p*100))+'%':<25} {budget:<8.3f} " + " ".join([f"{s:<10}" for s in sq_scores]))
+-print("=" * 60)
+-
+-# ─── So sánh E1 vs Baseline ───
+-print()
+-print(f"So sánh E1 vs Baseline (chỉ seed {os.environ.get('SEED','?')}, tham khảo):")
+-for p in percentiles:
+-    conf = f"{model}_PC{pc}_PERC{p}"
+-    deltas = []
+-    for d in datasets:
+-        base = get_baseline(d)
+-        va   = get_score(os.environ["PRED_DIR_E1"], d, conf)
+-        if isinstance(base, (int, float)) and isinstance(va, (int, float)):
+-            deltas.append(f"{va - base:+.2f}")
+-        else:
+-            deltas.append("N/A")
+-    # Budget = % KV cache phải nạp. Centroid chỉ lưu KEY, không lưu value,
+-    # nên overhead metadata = pc/2 chứ không phải pc (bài báo, muc 6.1:
+-    # 'centroids 5%% -> metadata overhead 2.5%% ... only centroids for the
+-    # keys and not the values'). Nhờ vậy Sq-70%% ra 0.325 đúng như Table 2.
+-    budget = (pc / 200.0) + (1.0 - p)
+-    print(f"  {'Δ E1-'+str(int(p*100))+'%':<23} {budget:<8.3f} " + " ".join([f"{d:<10}" for d in deltas]))
+-PYEOF
+-
+-# ═════════════════════════════════════════════════════════════════════════════
+-# BƯỚC 5: BẢNG KEPT% THỰC TẾ (từ log [SQDBG])
+-# ═════════════════════════════════════════════════════════════════════════════
+-if [ "$SQ_DEBUG" = "1" ]; then
+-echo ""
+-echo "========================================================="
+-echo ">>> KEPT% THỰC TẾ (layer $SQ_DEBUG_LAYER, trung bình trên mọi head)"
+-echo "========================================================="
+-export LOG_DIR PCT_LIST BETA GAMMA SEED SUFFIX
+-$PYTHON <<'PYEOF'
+-import os, re, glob
+-
+-log_dir = os.environ["LOG_DIR"]
+-pcts = [x for x in os.environ["PCT_LIST"].split(",")]
+-
+-print(f"{'Config':<22} {'Target':>8} {'Mean':>8} {'Min':>8} {'p50':>8} {'Max':>8} {'Clusters':>12} {'VA':>6} {'n':>5}")
+-print("=" * 92)
+-for p in pcts:
+-    tag = f'_b{os.environ["BETA"]}_g{os.environ["GAMMA"]}_s{os.environ["SEED"]}{os.environ.get("SUFFIX","")}_PERC{p}.log'
+-    for path in sorted(glob.glob(os.path.join(log_dir, "*" + tag))):
+-        kept, clus, va = [], [], set()
+-        for line in open(path, errors="ignore"):
+-            if "[SQDBG]" not in line:
+-                continue
+-            m = re.search(r"kept=([0-9.]+)", line)
+-            if m: kept.append(float(m.group(1)))
+-            m = re.search(r"clusters=([0-9.]+)/([0-9]+)", line)
+-            if m: clus.append((float(m.group(1)), int(m.group(2))))
+-            m = re.search(r"va=(\S+)", line)
+-            if m: va.add(m.group(1))
+-        name = os.path.basename(path).replace(".log", "")
+-        if not kept:
+-            print(f"{name:<22} {'—':>8} {'không có dòng [SQDBG]':>8}")
+-            continue
+-        kept.sort()
+-        n = len(kept)
+-        cl = f"{sum(c for c,_ in clus)/len(clus):.0f}/{clus[0][1]}" if clus else "—"
+-        print(f"{name:<22} {1-float(p):>8.2%} {sum(kept)/n:>8.2%} {kept[0]:>8.2%} "
+-              f"{kept[n//2]:>8.2%} {kept[-1]:>8.2%} {cl:>12} {','.join(sorted(va)) or '—':>6} {n:>5}")
+-print("=" * 92)
+-print()
+-print("Đọc bảng:")
+-print("  • Mean ≈ Target  -> budget mode hoạt động đúng, E1 và baseline so sánh iso-budget.")
+-print("  • Mean >> Target -> lưới an toàn n_min đang kéo lên (cụm sink quá to); xem max_cluster trong log.")
+-print("  • Min rất thấp   -> có document mà cụm top-1 đã nuốt hết ngân sách.")
+-print("  • VA=off         -> cluster KHÔNG mang normalized_variance: gamma không có tác dụng.")
+-print(f"  • Log đầy đủ: {log_dir}/")
+-PYEOF
+-fi
+-
+-echo ""
+-echo "========================================================="
+-echo "  PIPELINE E1 HOÀN THÀNH"
+-echo "  Clusters E1:  $PATH_TO_CLUSTERS_VA"
+-echo "  Pred gốc:     ${REPO}/LongBench/pred/"
+-echo "  Pred E1:      ${REPO}/LongBench/${PRED_DIR_E1}/"
+-echo "  Log kept%:    ${LOG_DIR}/"
+-echo "========================================================="
+diff --git a/SqueezedAttention-main/vong2.txt b/SqueezedAttention-main/vong2.txt
+deleted file mode 100644
+index 392c48d..0000000
+--- a/SqueezedAttention-main/vong2.txt
++++ /dev/null
+@@ -1,390 +0,0 @@
+-
+-######## tap=narrativeqa_val  keep=0.3  (dong=5120)
+-  [L0-1] L2: r_m~nvar=+0.268  r_v~nvar=+0.031  r~nvar=+0.084   gamma_first_q50=0.122
+-  [L0-1] L3: r_m~J_full=+0.976  r_m~J_diag=+0.544  r_m~J_iso=+0.431  nvar~J_full=+0.250  r_m~nvar|J_full=+0.064
+-  [L0-1] e0=0.7099  mass0=0.4972
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.428     +0.026   -5.767  0.342   1.00  59.6
+-     mm_g=0.5        1.748     -0.322  -27.722  1.011   1.00  60.6
+-     mm_g=1          3.042     -1.400  -49.166  1.946   1.00  62.0
+-     mm_g=2          4.957     -4.328  -79.526  2.923   1.00  61.7
+-     mm_g=4          7.341    -10.140 -103.864  3.848   1.00  62.0
+-     mm_g=8          9.824    -19.120 -126.648  3.347   1.00  60.3
+-     rank_g=0.1      0.819     -0.022  -11.017  0.565   1.00  61.4
+-     rank_g=0.5      3.248     -1.268  -48.951  2.173   1.00  62.3
+-     rank_g=1        5.398     -4.010  -86.347  3.049   1.00  61.3
+-     rank_g=2        8.261    -10.216 -131.644  3.405   1.00  60.4
+-     rank_g=4       11.299    -20.412 -165.796  4.271   1.00  59.0
+-     rank_g=8       13.855    -32.479 -181.414  4.586   1.00  57.3
+-     lr_g=0.1        0.489     +0.008   -6.120  0.538   1.00  56.4
+-     lr_g=0.5        2.214     -0.779  -33.014  2.140   1.00  58.2
+-     lr_g=1          4.164     -3.039  -62.655  3.253   1.00  57.4
+-     lr_g=2          7.347     -9.173  -84.574  4.157   1.00  54.9
+-     lr_g=4         11.754    -21.974  -67.655  3.197   1.00  50.3
+-     lr_g=8         16.895    -42.324  -39.003  8.986   0.80  45.8
+-     jensen_diag     0.754     +0.437   +6.196  0.574   0.00  46.2
+-     jensen_full     3.144     +2.392  +11.841  1.271   0.05  46.3
+-  [L2+] L2: r_m~nvar=+0.242  r_v~nvar=-0.202  r~nvar=+0.077   gamma_first_q50=0.229
+-  [L2+] L3: r_m~J_full=+0.929  r_m~J_diag=+0.536  r_m~J_iso=+0.384  nvar~J_full=+0.245  r_m~nvar|J_full=+0.042
+-  [L2+] e0=0.2719  mass0=0.7756
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.231     -0.057   +0.658  0.347   0.45  51.2
+-     mm_g=0.5        0.833     -0.107   +0.518  0.785   0.45  50.3
+-     mm_g=1          1.293     -0.198   +1.350  0.983   0.35  48.5
+-     mm_g=2          1.838     -0.412   +3.166  1.191   0.35  46.1
+-     mm_g=4          2.360     -0.549   +4.127  1.471   0.25  42.9
+-     mm_g=8          2.773     -0.892   +6.083  1.701   0.20  39.7
+-     rank_g=0.1      0.469     -0.093   +0.677  0.504   0.30  50.6
+-     rank_g=0.5      1.724     -0.404   +3.017  0.937   0.25  47.0
+-     rank_g=1        2.761     -0.946   +6.369  1.674   0.30  41.6
+-     rank_g=2        4.039     -1.902  +12.115  2.252   0.05  34.0
+-     rank_g=4        5.327     -3.103  +18.571  3.475   0.10  26.3
+-     rank_g=8        6.386     -4.633  +28.607  4.502   0.05  20.8
+-     lr_g=0.1        0.163     -0.001   +0.041  0.242   0.45  49.5
+-     lr_g=0.5        0.711     -0.041   +0.180  0.603   0.45  48.6
+-     lr_g=1          1.298     +0.090   -0.282  0.822   0.40  46.6
+-     lr_g=2          2.309     -0.032   +0.369  1.065   0.45  42.6
+-     lr_g=4          3.923     -0.475   +2.377  1.567   0.35  34.8
+-     lr_g=8          6.243     -1.619   +8.791  2.790   0.20  24.9
+-     jensen_diag     2.554    +26.524 -180.839 10.525   1.00  68.8
+-     jensen_full     6.835    +39.384 -240.358 11.650   1.00  89.5
+-  L4 boost theo layer: Delta e (x1e-3) trung binh tren 32 layer; e(SQ, moi layer)=299.3e-3
+-     bien the                    L0            L0-1            L0-2            L0-3             all
+-     mm_g=0.1           -0.31(1.00)     -0.36(1.00)     -0.35(0.95)     -0.30(0.95)     +0.26(0.55)
+-     mm_g=0.5           -1.46(1.00)     -1.73(1.00)     -1.60(0.95)     -1.31(0.95)     -1.25(0.65)
+-     mm_g=1             -2.60(1.00)     -3.07(1.00)     -2.97(1.00)     -2.66(1.00)     -1.81(0.70)
+-     mm_g=2             -4.13(1.00)     -4.97(1.00)     -4.99(1.00)     -4.54(1.00)     -2.00(0.50)
+-     mm_g=4             -5.02(1.00)     -6.49(1.00)     -6.49(1.00)     -5.82(1.00)     -2.62(0.45)
+-     mm_g=8             -5.64(1.00)     -7.92(1.00)     -7.91(1.00)     -6.99(1.00)     -2.21(0.55)
+-     rank_g=1           -4.74(1.00)     -5.40(1.00)     -5.14(1.00)     -4.40(1.00)     +0.57(0.40)
+-     rank_g=2           -7.13(1.00)     -8.23(1.00)     -7.61(1.00)     -6.33(1.00)     +3.13(0.40)
+-     rank_g=4           -8.59(1.00)    -10.36(1.00)     -9.35(1.00)     -7.37(0.95)     +7.05(0.35)
+-     lr_g=1             -3.67(1.00)     -3.92(1.00)     -3.77(0.95)     -3.58(0.95)     -4.18(0.95)
+-     lr_g=2             -4.86(1.00)     -5.29(1.00)     -5.19(0.95)     -5.11(0.95)     -4.94(0.80)
+-     lr_g=4             -3.53(1.00)     -4.23(1.00)     -4.18(0.95)     -3.77(0.90)     -2.00(0.65)
+-  Moc dense L0-1 cung ngan sach (L2+ giu 25.3%): e=302.2e-3  -> so voi SQ: +2.9e-3
+-
+-######## tap=qasper_val  keep=0.3  (dong=5120)
+-  [L0-1] L2: r_m~nvar=+0.207  r_v~nvar=+0.047  r~nvar=+0.064   gamma_first_q50=0.148
+-  [L0-1] L3: r_m~J_full=+0.973  r_m~J_diag=+0.547  r_m~J_iso=+0.455  nvar~J_full=+0.185  r_m~nvar|J_full=+0.084
+-  [L0-1] e0=0.9351  mass0=0.4938
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.450     +0.010   -7.531  0.594   1.00  54.9
+-     mm_g=0.5        1.793     -0.443  -37.487  1.809   1.00  56.1
+-     mm_g=1          3.118     -1.709  -69.328  3.191   1.00  56.3
+-     mm_g=2          5.044     -5.003 -106.381  4.452   1.00  56.5
+-     mm_g=4          7.439    -11.320 -118.679  4.546   1.00  56.4
+-     mm_g=8          9.892    -20.481 -126.275  4.117   1.00  56.5
+-     rank_g=0.1      0.847     -0.038  -11.922  0.868   1.00  55.8
+-     rank_g=0.5      3.372     -1.540  -55.991  2.916   1.00  57.2
+-     rank_g=1        5.642     -4.782 -100.356  4.656   1.00  58.5
+-     rank_g=2        8.719    -12.451 -170.804  5.717   1.00  60.0
+-     rank_g=4       12.078    -25.426 -228.933  8.571   1.00  60.7
+-     rank_g=8       14.883    -40.127 -241.822 11.303   1.00  59.3
+-     lr_g=0.1        0.491     +0.002   -6.629  0.605   1.00  50.6
+-     lr_g=0.5        2.264     -0.934  -37.834  2.651   1.00  51.1
+-     lr_g=1          4.155     -3.383  -63.474  3.375   1.00  51.2
+-     lr_g=2          7.237    -10.002  -61.590  6.136   1.00  49.3
+-     lr_g=4         11.434    -22.817  -48.802  7.300   0.85  48.0
+-     lr_g=8         16.402    -42.645  -66.145 10.293   0.95  47.5
+-     jensen_diag     0.706     +0.526   +7.385  0.735   0.00  44.9
+-     jensen_full     3.188     +2.375  +14.877  1.552   0.05  43.5
+-  [L2+] L2: r_m~nvar=+0.234  r_v~nvar=-0.156  r~nvar=+0.094   gamma_first_q50=0.292
+-  [L2+] L3: r_m~J_full=+0.922  r_m~J_diag=+0.502  r_m~J_iso=+0.356  nvar~J_full=+0.237  r_m~nvar|J_full=+0.046
+-  [L2+] e0=0.3357  mass0=0.7798
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.231     -0.013   +0.104  0.335   0.50  53.2
+-     mm_g=0.5        0.839     -0.009   -0.036  0.777   0.40  53.6
+-     mm_g=1          1.298     -0.269   +1.479  0.893   0.40  53.2
+-     mm_g=2          1.832     -0.569   +2.599  1.254   0.30  51.7
+-     mm_g=4          2.336     -0.910   +4.231  1.620   0.35  49.6
+-     mm_g=8          2.730     -1.301   +6.565  2.036   0.25  47.4
+-     rank_g=0.1      0.518     -0.028   +0.246  0.407   0.40  53.0
+-     rank_g=0.5      1.922     -0.407   +2.525  1.147   0.30  51.3
+-     rank_g=1        3.086     -0.945   +5.193  1.775   0.30  46.6
+-     rank_g=2        4.537     -1.868   +8.079  2.218   0.15  38.7
+-     rank_g=4        6.009     -3.729  +18.474  3.640   0.05  30.2
+-     rank_g=8        7.230     -6.022  +31.668  4.963   0.05  23.8
+-     lr_g=0.1        0.150     +0.030   -0.230  0.329   0.65  51.5
+-     lr_g=0.5        0.669     +0.109   -0.696  0.618   0.60  51.9
+-     lr_g=1          1.230     +0.025   -0.368  1.126   0.45  51.1
+-     lr_g=2          2.204     -0.050   -0.794  1.562   0.55  48.1
+-     lr_g=4          3.804     -0.551   +0.669  2.134   0.50  41.5
+-     lr_g=8          6.163     -1.727   +5.023  2.959   0.45  31.0
+-     jensen_diag     2.686    +31.548 -223.509 11.229   1.00  67.8
+-     jensen_full     7.351    +45.845 -296.734 15.451   1.00  88.7
+-  L4 boost theo layer: Delta e (x1e-3) trung binh tren 32 layer; e(SQ, moi layer)=373.2e-3
+-     bien the                    L0            L0-1            L0-2            L0-3             all
+-     mm_g=0.1           -0.44(1.00)     -0.47(1.00)     -0.47(0.95)     -0.49(0.90)     -0.37(0.60)
+-     mm_g=0.5           -2.24(1.00)     -2.34(1.00)     -2.35(1.00)     -2.32(1.00)     -2.38(0.75)
+-     mm_g=1             -4.18(1.00)     -4.33(1.00)     -4.27(0.95)     -4.19(0.95)     -2.95(0.90)
+-     mm_g=2             -6.35(1.00)     -6.65(1.00)     -6.64(1.00)     -6.32(1.00)     -4.21(0.75)
+-     mm_g=4             -6.95(1.00)     -7.42(1.00)     -7.04(1.00)     -6.50(1.00)     -3.45(0.70)
+-     mm_g=8             -7.17(1.00)     -7.89(1.00)     -6.95(0.95)     -6.14(0.95)     -1.74(0.60)
+-     rank_g=1           -6.05(1.00)     -6.27(1.00)     -5.88(0.95)     -5.00(0.90)     -1.40(0.65)
+-     rank_g=2          -10.33(1.00)    -10.68(1.00)     -9.77(1.00)     -8.36(0.95)     -3.10(0.70)
+-     rank_g=4          -13.84(1.00)    -14.31(1.00)    -12.45(0.95)    -10.24(0.90)     +3.01(0.55)
+-     lr_g=1             -3.98(1.00)     -3.97(1.00)     -4.00(1.00)     -4.07(1.00)     -4.31(0.85)
+-     lr_g=2             -3.91(1.00)     -3.85(1.00)     -3.54(1.00)     -3.46(1.00)     -4.59(0.65)
+-     lr_g=4             -3.21(0.90)     -3.05(0.85)     -2.41(0.75)     -2.13(0.80)     -2.42(0.55)
+-  Moc dense L0-1 cung ngan sach (L2+ giu 25.3%): e=369.0e-3  -> so voi SQ: -4.2e-3
+-
+-######## tap=ALL  keep=0.3  (dong=10240)
+-  [L0-1] L2: r_m~nvar=+0.238  r_v~nvar=+0.039  r~nvar=+0.074   gamma_first_q50=0.135
+-  [L0-1] L3: r_m~J_full=+0.975  r_m~J_diag=+0.545  r_m~J_iso=+0.443  nvar~J_full=+0.217  r_m~nvar|J_full=+0.074
+-  [L0-1] e0=0.8225  mass0=0.4955
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.439     +0.018   -6.649  0.325   1.00  57.3
+-     mm_g=0.5        1.770     -0.382  -32.604  1.093   1.00  58.3
+-     mm_g=1          3.080     -1.555  -59.247  2.138   1.00  59.1
+-     mm_g=2          5.001     -4.665  -92.953  3.256   1.00  59.1
+-     mm_g=4          7.390    -10.730 -111.271  3.711   1.00  59.2
+-     mm_g=8          9.858    -19.800 -126.462  3.223   1.00  58.4
+-     rank_g=0.1      0.833     -0.030  -11.469  0.502   1.00  58.6
+-     rank_g=0.5      3.310     -1.404  -52.471  2.033   1.00  59.8
+-     rank_g=1        5.520     -4.396  -93.352  3.182   1.00  59.9
+-     rank_g=2        8.490    -11.333 -151.224  3.668   1.00  60.2
+-     rank_g=4       11.689    -22.919 -197.364  4.797   1.00  59.8
+-     rank_g=8       14.369    -36.303 -211.618  6.197   1.00  58.3
+-     lr_g=0.1        0.490     +0.005   -6.374  0.403   1.00  53.5
+-     lr_g=0.5        2.239     -0.856  -35.424  1.638   1.00  54.6
+-     lr_g=1          4.160     -3.211  -63.065  2.112   1.00  54.3
+-     lr_g=2          7.292     -9.588  -73.082  3.892   1.00  52.1
+-     lr_g=4         11.594    -22.395  -58.229  4.168   1.00  49.2
+-     lr_g=8         16.649    -42.484  -52.574  6.274   0.95  46.6
+-     jensen_diag     0.730     +0.482   +6.790  0.501   0.00  45.6
+-     jensen_full     3.166     +2.383  +13.359  1.105   0.00  44.9
+-  [L2+] L2: r_m~nvar=+0.238  r_v~nvar=-0.179  r~nvar=+0.086   gamma_first_q50=0.260
+-  [L2+] L3: r_m~J_full=+0.926  r_m~J_diag=+0.519  r_m~J_iso=+0.370  nvar~J_full=+0.241  r_m~nvar|J_full=+0.044
+-  [L2+] e0=0.3038  mass0=0.7777
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.231     -0.035   +0.381  0.232   0.40  52.2
+-     mm_g=0.5        0.836     -0.058   +0.241  0.588   0.45  51.9
+-     mm_g=1          1.296     -0.234   +1.415  0.827   0.35  50.9
+-     mm_g=2          1.835     -0.491   +2.882  1.102   0.30  48.9
+-     mm_g=4          2.348     -0.730   +4.179  1.359   0.30  46.2
+-     mm_g=8          2.752     -1.097   +6.324  1.611   0.30  43.5
+-     rank_g=0.1      0.494     -0.060   +0.462  0.307   0.25  51.8
+-     rank_g=0.5      1.823     -0.406   +2.771  0.879   0.30  49.1
+-     rank_g=1        2.924     -0.946   +5.781  1.461   0.15  44.1
+-     rank_g=2        4.288     -1.885  +10.097  1.844   0.15  36.4
+-     rank_g=4        5.668     -3.416  +18.523  2.715   0.05  28.3
+-     rank_g=8        6.808     -5.327  +30.137  3.592   0.00  22.3
+-     lr_g=0.1        0.156     +0.014   -0.095  0.214   0.50  50.5
+-     lr_g=0.5        0.690     +0.034   -0.258  0.477   0.60  50.3
+-     lr_g=1          1.264     +0.057   -0.325  0.806   0.40  48.8
+-     lr_g=2          2.256     -0.041   -0.212  1.131   0.45  45.3
+-     lr_g=4          3.863     -0.513   +1.523  1.469   0.35  38.2
+-     lr_g=8          6.203     -1.673   +6.907  2.039   0.20  28.0
+-     jensen_diag     2.620    +29.036 -202.174  6.985   1.00  68.3
+-     jensen_full     7.093    +42.615 -268.546  9.088   1.00  89.1
+-  L4 boost theo layer: Delta e (x1e-3) trung binh tren 32 layer; e(SQ, moi layer)=336.2e-3
+-     bien the                    L0            L0-1            L0-2            L0-3             all
+-     mm_g=0.1           -0.37(1.00)     -0.42(1.00)     -0.41(0.95)     -0.39(0.90)     -0.06(0.50)
+-     mm_g=0.5           -1.85(1.00)     -2.04(1.00)     -1.97(1.00)     -1.81(1.00)     -1.81(0.75)
+-     mm_g=1             -3.39(1.00)     -3.70(1.00)     -3.62(1.00)     -3.43(1.00)     -2.38(0.80)
+-     mm_g=2             -5.24(1.00)     -5.81(1.00)     -5.82(1.00)     -5.43(1.00)     -3.11(0.75)
+-     mm_g=4             -5.98(1.00)     -6.95(1.00)     -6.76(1.00)     -6.16(1.00)     -3.04(0.65)
+-     mm_g=8             -6.40(1.00)     -7.90(1.00)     -7.43(1.00)     -6.57(1.00)     -1.98(0.60)
+-     rank_g=1           -5.40(1.00)     -5.83(1.00)     -5.51(1.00)     -4.70(1.00)     -0.41(0.50)
+-     rank_g=2           -8.73(1.00)     -9.45(1.00)     -8.69(1.00)     -7.34(1.00)     +0.01(0.50)
+-     rank_g=4          -11.22(1.00)    -12.34(1.00)    -10.90(1.00)     -8.80(1.00)     +5.03(0.30)
+-     lr_g=1             -3.83(1.00)     -3.94(1.00)     -3.88(1.00)     -3.82(1.00)     -4.25(0.95)
+-     lr_g=2             -4.39(1.00)     -4.57(1.00)     -4.37(1.00)     -4.28(1.00)     -4.77(0.85)
+-     lr_g=4             -3.37(1.00)     -3.64(1.00)     -3.30(1.00)     -2.95(1.00)     -2.21(0.50)
+-  Moc dense L0-1 cung ngan sach (L2+ giu 25.3%): e=335.6e-3  -> so voi SQ: -0.6e-3
+-
+-######## tap=narrativeqa_val  keep=0.1  (dong=5120)
+-  [L0-1] L2: r_m~nvar=+0.324  r_v~nvar=+0.056  r~nvar=+0.133   gamma_first_q50=0.317
+-  [L0-1] L3: r_m~J_full=+0.974  r_m~J_diag=+0.545  r_m~J_iso=+0.458  nvar~J_full=+0.301  r_m~nvar|J_full=+0.082
+-  [L0-1] e0=1.1851  mass0=0.2869
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.188     +0.054   -6.710  0.835   1.00  60.7
+-     mm_g=0.5        0.786     -0.191  -37.169  3.018   1.00  61.4
+-     mm_g=1          1.398     -1.199  -72.557  4.089   1.00  63.1
+-     mm_g=2          2.342     -4.327 -121.527  5.127   1.00  63.0
+-     mm_g=4          3.537    -10.955 -170.997  5.656   1.00  60.4
+-     mm_g=8          4.762    -20.761 -204.053  6.124   1.00  56.4
+-     rank_g=0.1      0.358     +0.032  -11.492  1.628   0.95  59.3
+-     rank_g=0.5      1.449     -1.008  -64.576  3.865   1.00  62.1
+-     rank_g=1        2.427     -3.552 -126.349  5.535   1.00  62.2
+-     rank_g=2        3.712     -9.730 -212.758  6.705   1.00  60.7
+-     rank_g=4        5.053    -19.556 -282.008  8.578   1.00  57.6
+-     rank_g=8        6.128    -31.055 -301.710  8.907   1.00  55.3
+-     lr_g=0.1        0.166     +0.015   -5.469  0.760   1.00  57.6
+-     lr_g=0.5        0.820     -0.516  -38.227  2.952   1.00  62.5
+-     lr_g=1          1.633     -2.407  -83.380  4.302   1.00  62.7
+-     lr_g=2          2.979     -7.828 -132.816  4.702   1.00  59.9
+-     lr_g=4          4.759    -19.022 -160.629 10.372   1.00  55.2
+-     lr_g=8          6.670    -36.435 -164.874 14.343   1.00  49.8
+-     jensen_diag     0.363     +0.663   +5.816  0.939   0.10  48.6
+-     jensen_full     1.400     +2.461   +2.992  1.382   0.30  51.3
+-  [L2+] L2: r_m~nvar=+0.245  r_v~nvar=-0.219  r~nvar=+0.064   gamma_first_q50=0.461
+-  [L2+] L3: r_m~J_full=+0.927  r_m~J_diag=+0.519  r_m~J_iso=+0.381  nvar~J_full=+0.242  r_m~nvar|J_full=+0.058
+-  [L2+] e0=0.6346  mass0=0.7128
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.116     -0.117   +1.116  0.656   0.45  50.8
+-     mm_g=0.5        0.431     -0.281   +2.355  1.094   0.35  50.0
+-     mm_g=1          0.669     -0.536   +3.805  1.915   0.30  48.7
+-     mm_g=2          0.941     -0.959   +6.504  2.365   0.25  46.5
+-     mm_g=4          1.195     -1.463  +10.134  3.461   0.20  43.9
+-     mm_g=8          1.390     -2.059  +14.665  3.970   0.15  41.3
+-     rank_g=0.1      0.227     -0.234   +2.199  0.853   0.20  50.3
+-     rank_g=0.5      0.839     -0.926   +7.468  2.257   0.25  47.5
+-     rank_g=1        1.324     -1.839  +13.377  3.245   0.15  43.1
+-     rank_g=2        1.900     -3.493  +26.679  4.625   0.10  36.9
+-     rank_g=4        2.454     -5.990  +44.612  6.245   0.05  30.4
+-     rank_g=8        2.890     -8.689  +64.190  7.694   0.00  25.5
+-     lr_g=0.1        0.080     -0.024   +0.132  0.438   0.50  49.7
+-     lr_g=0.5        0.359     -0.037   +0.026  0.932   0.55  49.3
+-     lr_g=1          0.655     -0.251   +1.410  1.454   0.45  47.6
+-     lr_g=2          1.149     -0.653   +4.147  2.742   0.30  43.7
+-     lr_g=4          1.920     -2.144  +13.415  4.378   0.20  36.6
+-     lr_g=8          2.980     -5.176  +33.641  5.395   0.05  27.2
+-     jensen_diag     1.304    +48.990 -386.399 19.248   1.00  64.1
+-     jensen_full     3.404    +76.458 -540.353 24.823   1.00  82.5
+-  L4 boost theo layer: Delta e (x1e-3) trung binh tren 32 layer; e(SQ, moi layer)=669.0e-3
+-     bien the                    L0            L0-1            L0-2            L0-3             all
+-     mm_g=0.1           -0.34(1.00)     -0.42(1.00)     -0.09(0.90)     -0.28(0.75)     +0.63(0.50)
+-     mm_g=0.5           -1.73(1.00)     -2.32(1.00)     -1.73(0.90)     -1.90(0.80)     -0.11(0.55)
+-     mm_g=1             -3.18(1.00)     -4.53(1.00)     -3.86(1.00)     -3.57(0.85)     -0.97(0.55)
+-     mm_g=2             -4.90(1.00)     -7.60(1.00)     -6.26(0.95)     -5.74(0.85)     -1.50(0.50)
+-     mm_g=4             -6.70(1.00)    -10.69(1.00)     -8.68(0.95)     -7.15(0.90)     -1.19(0.50)
+-     mm_g=8             -7.96(1.00)    -12.75(1.00)    -10.22(1.00)     -8.10(0.90)     +1.00(0.50)
+-     rank_g=1           -5.95(1.00)     -7.90(1.00)     -5.22(0.90)     -4.51(0.85)     +4.64(0.35)
+-     rank_g=2           -9.79(1.00)    -13.30(1.00)     -8.10(0.95)     -6.07(0.70)    +11.71(0.25)
+-     rank_g=4          -12.86(1.00)    -17.63(1.00)    -10.98(0.95)     -8.49(0.85)    +24.20(0.15)
+-     lr_g=1             -3.86(1.00)     -5.21(1.00)     -4.66(0.95)     -4.62(0.90)     -3.89(0.70)
+-     lr_g=2             -6.06(1.00)     -8.30(1.00)     -7.23(1.00)     -7.21(0.95)     -4.41(0.60)
+-     lr_g=4             -6.84(1.00)    -10.04(1.00)     -8.27(1.00)     -7.66(0.90)     +2.54(0.30)
+-  Moc dense L0-1 cung ngan sach (L2+ giu 4.0%): e=999.6e-3  -> so voi SQ: +330.6e-3
+-
+-######## tap=qasper_val  keep=0.1  (dong=5120)
+-  [L0-1] L2: r_m~nvar=+0.299  r_v~nvar=+0.116  r~nvar=+0.183   gamma_first_q50=0.438
+-  [L0-1] L3: r_m~J_full=+0.970  r_m~J_diag=+0.552  r_m~J_iso=+0.471  nvar~J_full=+0.269  r_m~nvar|J_full=+0.117
+-  [L0-1] e0=1.4377  mass0=0.2693
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.199     +0.063   -8.763  1.344   0.95  61.9
+-     mm_g=0.5        0.825     -0.210  -37.322  4.689   0.95  61.0
+-     mm_g=1          1.426     -1.155  -72.474  6.436   1.00  61.7
+-     mm_g=2          2.362     -4.061 -128.111  7.054   1.00  61.9
+-     mm_g=4          3.590    -10.283 -180.922  9.954   1.00  60.3
+-     mm_g=8          4.864    -19.969 -203.905 10.459   1.00  57.5
+-     rank_g=0.1      0.406     +0.031  -11.031  2.173   0.90  59.7
+-     rank_g=0.5      1.619     -1.245  -56.119  6.131   1.00  60.3
+-     rank_g=1        2.628     -3.818 -114.792  8.481   1.00  60.6
+-     rank_g=2        3.939     -9.805 -214.223  8.460   1.00  61.0
+-     rank_g=4        5.262    -19.607 -291.370 10.571   1.00  58.8
+-     rank_g=8        6.382    -31.979 -314.015 14.483   1.00  55.3
+-     lr_g=0.1        0.187     +0.027   -5.448  1.044   0.90  57.6
+-     lr_g=0.5        0.864     -0.620  -32.942  4.432   1.00  59.8
+-     lr_g=1          1.646     -2.445  -70.093  6.596   1.00  59.5
+-     lr_g=2          2.870     -7.430  -99.980 10.147   1.00  59.8
+-     lr_g=4          4.454    -17.186 -146.105 14.766   1.00  58.1
+-     lr_g=8          6.161    -32.357 -162.110 18.023   0.95  53.5
+-     jensen_diag     0.336     +0.874   +5.566  0.872   0.00  50.2
+-     jensen_full     1.396     +2.330   +3.616  1.992   0.40  53.9
+-  [L2+] L2: r_m~nvar=+0.235  r_v~nvar=-0.185  r~nvar=+0.076   gamma_first_q50=0.714
+-  [L2+] L3: r_m~J_full=+0.921  r_m~J_diag=+0.492  r_m~J_iso=+0.359  nvar~J_full=+0.231  r_m~nvar|J_full=+0.059
+-  [L2+] e0=0.7635  mass0=0.7034
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.111     -0.204   +2.144  0.662   0.25  53.1
+-     mm_g=0.5        0.411     -0.725   +4.630  1.296   0.25  52.4
+-     mm_g=1          0.638     -1.234   +7.562  1.432   0.05  51.5
+-     mm_g=2          0.893     -1.980  +13.366  2.157   0.05  50.0
+-     mm_g=4          1.130     -2.821  +19.953  3.198   0.10  47.9
+-     mm_g=8          1.311     -3.643  +25.082  3.983   0.10  46.0
+-     rank_g=0.1      0.235     -0.411   +3.223  1.011   0.30  52.2
+-     rank_g=0.5      0.879     -1.648  +12.022  1.926   0.10  49.8
+-     rank_g=1        1.393     -3.017  +21.478  3.147   0.05  46.1
+-     rank_g=2        2.017     -5.467  +38.823  4.238   0.00  39.9
+-     rank_g=4        2.623     -8.886  +65.230  5.847   0.00  32.8
+-     rank_g=8        3.107    -12.780  +95.888  7.068   0.00  27.4
+-     lr_g=0.1        0.068     -0.149   +1.824  0.582   0.20  52.0
+-     lr_g=0.5        0.309     -0.401   +2.985  0.914   0.25  51.1
+-     lr_g=1          0.570     -0.803   +5.348  1.456   0.10  50.0
+-     lr_g=2          1.015     -1.475   +8.860  2.177   0.10  47.4
+-     lr_g=4          1.728     -3.065  +18.791  3.005   0.00  41.4
+-     lr_g=8          2.757     -6.518  +42.561  4.453   0.00  32.4
+-     jensen_diag     1.307    +55.449 -449.670 17.960   1.00  64.0
+-     jensen_full     3.445    +87.460 -648.512 27.682   1.00  80.9
+-  L4 boost theo layer: Delta e (x1e-3) trung binh tren 32 layer; e(SQ, moi layer)=805.7e-3
+-     bien the                    L0            L0-1            L0-2            L0-3             all
+-     mm_g=0.1           -0.45(0.90)     -0.55(0.95)     -0.55(0.90)     -0.52(0.90)     +1.46(0.25)
+-     mm_g=0.5           -1.94(1.00)     -2.33(0.95)     -1.93(0.80)     -1.63(0.70)     +2.01(0.30)
+-     mm_g=1             -3.97(1.00)     -4.53(1.00)     -4.15(0.95)     -3.44(0.85)     +2.56(0.25)
+-     mm_g=2             -6.98(1.00)     -8.01(1.00)     -7.13(0.95)     -6.17(0.90)     +4.52(0.30)
+-     mm_g=4             -9.72(1.00)    -11.31(1.00)    -10.25(1.00)     -8.81(0.90)     +7.40(0.35)
+-     mm_g=8            -10.63(1.00)    -12.74(1.00)    -11.46(1.00)     -9.43(0.90)    +10.77(0.30)
+-     rank_g=1           -6.54(1.00)     -7.17(1.00)     -6.48(0.95)     -5.35(0.90)    +12.96(0.15)
+-     rank_g=2          -12.02(1.00)    -13.39(1.00)    -11.60(1.00)     -9.08(0.90)    +23.01(0.05)
+-     rank_g=4          -16.01(1.00)    -18.21(1.00)    -13.04(0.95)     -8.26(0.85)    +42.94(0.00)
+-     lr_g=1             -4.01(1.00)     -4.38(1.00)     -3.93(0.95)     -4.05(0.95)     +0.63(0.45)
+-     lr_g=2             -5.53(1.00)     -6.25(1.00)     -5.62(0.90)     -5.48(0.90)     +2.06(0.45)
+-     lr_g=4             -7.95(1.00)     -9.13(1.00)     -8.39(0.95)     -7.63(0.90)     +8.48(0.35)
+-  Moc dense L0-1 cung ngan sach (L2+ giu 4.0%): e=1577.1e-3  -> so voi SQ: +771.4e-3
+-
+-######## tap=ALL  keep=0.1  (dong=10240)
+-  [L0-1] L2: r_m~nvar=+0.311  r_v~nvar=+0.086  r~nvar=+0.158   gamma_first_q50=0.378
+-  [L0-1] L3: r_m~J_full=+0.972  r_m~J_diag=+0.548  r_m~J_iso=+0.465  nvar~J_full=+0.285  r_m~nvar|J_full=+0.099
+-  [L0-1] e0=1.3114  mass0=0.2781
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.193     +0.059   -7.736  0.777   0.95  61.3
+-     mm_g=0.5        0.806     -0.201  -37.245  2.801   1.00  61.2
+-     mm_g=1          1.412     -1.177  -72.515  3.616   1.00  62.4
+-     mm_g=2          2.352     -4.194 -124.819  4.766   1.00  62.5
+-     mm_g=4          3.563    -10.619 -175.959  6.132   1.00  60.3
+-     mm_g=8          4.813    -20.365 -203.979  7.075   1.00  56.9
+-     rank_g=0.1      0.382     +0.032  -11.262  1.193   1.00  59.5
+-     rank_g=0.5      1.534     -1.127  -60.347  3.407   1.00  61.2
+-     rank_g=1        2.527     -3.685 -120.571  4.637   1.00  61.4
+-     rank_g=2        3.825     -9.767 -213.491  5.491   1.00  60.8
+-     rank_g=4        5.158    -19.582 -286.689  6.850   1.00  58.2
+-     rank_g=8        6.255    -31.517 -307.863  9.725   1.00  55.3
+-     lr_g=0.1        0.176     +0.021   -5.458  0.628   1.00  57.6
+-     lr_g=0.5        0.842     -0.568  -35.585  2.700   1.00  61.1
+-     lr_g=1          1.639     -2.426  -76.737  3.862   1.00  61.1
+-     lr_g=2          2.924     -7.629 -116.398  5.593   1.00  59.9
+-     lr_g=4          4.606    -18.104 -153.367  8.997   1.00  56.7
+-     lr_g=8          6.415    -34.396 -163.492 13.205   1.00  51.7
+-     jensen_diag     0.350     +0.769   +5.691  0.593   0.00  49.4
+-     jensen_full     1.398     +2.396   +3.304  1.346   0.30  52.6
+-  [L2+] L2: r_m~nvar=+0.240  r_v~nvar=-0.202  r~nvar=+0.070   gamma_first_q50=0.587
+-  [L2+] L3: r_m~J_full=+0.924  r_m~J_diag=+0.505  r_m~J_iso=+0.370  nvar~J_full=+0.237  r_m~nvar|J_full=+0.058
+-  [L2+] e0=0.6991  mass0=0.7081
+-     bien the         tok%  dmass e-3   de e-3    ±se  doc<0  win%
+-     mm_g=0.1        0.113     -0.160   +1.630  0.467   0.15  51.9
+-     mm_g=0.5        0.421     -0.503   +3.493  0.730   0.05  51.2
+-     mm_g=1          0.654     -0.885   +5.683  1.019   0.10  50.1
+-     mm_g=2          0.917     -1.469   +9.935  1.633   0.15  48.3
+-     mm_g=4          1.162     -2.142  +15.043  2.037   0.05  45.9
+-     mm_g=8          1.351     -2.851  +19.873  2.329   0.00  43.6
+-     rank_g=0.1      0.231     -0.322   +2.711  0.458   0.05  51.3
+-     rank_g=0.5      0.859     -1.287   +9.745  1.314   0.00  48.7
+-     rank_g=1        1.358     -2.428  +17.428  1.837   0.00  44.6
+-     rank_g=2        1.958     -4.480  +32.751  2.859   0.00  38.4
+-     rank_g=4        2.538     -7.438  +54.921  4.026   0.00  31.6
+-     rank_g=8        2.999    -10.734  +80.039  5.439   0.00  26.5
+-     lr_g=0.1        0.074     -0.086   +0.978  0.371   0.20  50.8
+-     lr_g=0.5        0.334     -0.219   +1.506  0.579   0.30  50.2
+-     lr_g=1          0.612     -0.527   +3.379  1.056   0.25  48.8
+-     lr_g=2          1.082     -1.064   +6.503  1.653   0.15  45.5
+-     lr_g=4          1.824     -2.604  +16.103  2.252   0.10  39.0
+-     lr_g=8          2.869     -5.847  +38.101  3.046   0.00  29.8
+-     jensen_diag     1.306    +52.220 -418.035 12.545   1.00  64.1
+-     jensen_full     3.425    +81.959 -594.432 18.397   1.00  81.7
+-  L4 boost theo layer: Delta e (x1e-3) trung binh tren 32 layer; e(SQ, moi layer)=737.3e-3
+-     bien the                    L0            L0-1            L0-2            L0-3             all
+-     mm_g=0.1           -0.39(1.00)     -0.48(0.95)     -0.32(0.90)     -0.40(0.80)     +1.04(0.20)
+-     mm_g=0.5           -1.83(1.00)     -2.33(1.00)     -1.83(0.90)     -1.76(0.85)     +0.95(0.35)
+-     mm_g=1             -3.58(1.00)     -4.53(1.00)     -4.01(0.95)     -3.51(0.95)     +0.80(0.55)
+-     mm_g=2             -5.94(1.00)     -7.80(1.00)     -6.69(1.00)     -5.95(1.00)     +1.51(0.45)
+-     mm_g=4             -8.21(1.00)    -11.00(1.00)     -9.46(1.00)     -7.98(0.95)     +3.11(0.30)
+-     mm_g=8             -9.30(1.00)    -12.75(1.00)    -10.84(1.00)     -8.77(0.95)     +5.88(0.35)
+-     rank_g=1           -6.24(1.00)     -7.54(1.00)     -5.85(1.00)     -4.93(0.95)     +8.80(0.20)
+-     rank_g=2          -10.91(1.00)    -13.34(1.00)     -9.85(1.00)     -7.58(0.90)    +17.36(0.05)
+-     rank_g=4          -14.44(1.00)    -17.92(1.00)    -12.01(1.00)     -8.38(0.80)    +33.57(0.00)
+-     lr_g=1             -3.93(1.00)     -4.80(1.00)     -4.30(1.00)     -4.33(0.95)     -1.63(0.70)
+-     lr_g=2             -5.79(1.00)     -7.27(1.00)     -6.43(1.00)     -6.34(0.95)     -1.18(0.75)
+-     lr_g=4             -7.39(1.00)     -9.59(1.00)     -8.33(0.95)     -7.65(0.95)     +5.51(0.25)
+-  Moc dense L0-1 cung ngan sach (L2+ giu 4.0%): e=1288.3e-3  -> so voi SQ: +551.0e-3
+diff --git a/SqueezedAttention-main/vong2_phan_tich.py b/SqueezedAttention-main/vong2_phan_tich.py
+deleted file mode 100644
+index 259e058..0000000
+--- a/SqueezedAttention-main/vong2_phan_tich.py
++++ /dev/null
+@@ -1,360 +0,0 @@
+-"""
+-Vong 2 - kiem chung cac luan diem cua bai (chi boosting, beta = 0, phan cum giu nguyen repo goc).
+-
+-L1  gamma chi tac dong qua sap xep lai cum bien; duoi gamma_first thi y het SQ.
+-L2  sigma_V mang hai tin hieu nguoc chieu: (+) voi phan SQ cham thieu khoi luong (r_m),
+-    (-) voi phan Value cua chi phi cat (r_v) o layer sau.
+-L3  Phan (+) chinh la khoang cach Jensen cua tam Key:  r_m ~ (1/2) Var_cum(logit) = (s^2/2) q^T Sigma_K q.
+-    Kiem tra: Spearman(r_m, Jensen) va tuong quan rieng phan r_m~nvar | Jensen
+-    (neu ve ~0 thi sigma_V chi la proxy cua do phan tan Key).
+-L4  Theo layer: boost co loi o L0-1, co hai o L2-31 khi ngan sach hep -> boost theo layer.
+-L5  Chuan hoa: min-max vs thu hang vs log-ratio chi doi bien do boost, khong doi thu tu.
+-
+-Phan A: tuong quan (khong phu thuoc gamma), tren cum ranh gioi ngan sach.
+-Phan B: gamma_first theo head (cho nvar min-max nhu repo).
+-Phan C: tap chon that cho tung bien the -> % token doi, d_mass, d_e, ty le thang.
+-Che do chi_goc=True: chi tinh e0/mass0 (dung cho moc "dense L0-1 cung ngan sach").
+-
+-Dung:  (trong lay_tensor_vong2.py)  ghi.them(meta=..., q=..., K=..., ...)
+-       python vong2_phan_tich.py tong_hop ket_qua_vong2.jsonl
+-       python vong2_phan_tich.py tu_kiem_tra
+-"""
+-import json
+-import math
+-import sys
+-from collections import defaultdict
+-
+-GAMMAS = [0.1, 0.5, 1.0, 2.0, 4.0, 8.0]
+-CHUAN_HOA = ("mm", "rank", "lr")       # min-max (repo), thu hang, log-ratio voi trung vi
+-LR_C = math.log(4.0)                   # log-ratio: trung vi -> 0, 4x trung vi -> 1 (cat [0,1])
+-BIEN = 2.0
+-MIN_CUM_BIEN = 5
+-
+-
+-# ======================================================================= tinh
+-def _torch():
+-    import torch
+-    return torch
+-
+-
+-def _spearman_t(a, b):
+-    torch = _torch()
+-    ok = torch.isfinite(a) & torch.isfinite(b)
+-    a, b = a[ok], b[ok]
+-    if a.numel() < MIN_CUM_BIEN:
+-        return float("nan")
+-    ra = a.argsort().argsort().float()
+-    rb = b.argsort().argsort().float()
+-    ra, rb = ra - ra.mean(), rb - rb.mean()
+-    den = (ra.norm() * rb.norm()).item()
+-    return float("nan") if den == 0 else (ra @ rb).item() / den
+-
+-
+-def _partial(rxy, rxz, ryz):
+-    d = (1 - rxz ** 2) * (1 - ryz ** 2)
+-    if not (d > 0):
+-        return float("nan")
+-    return (rxy - rxz * ryz) / math.sqrt(d)
+-
+-
+-def _nanmean(xs):
+-    xs = [x for x in xs if x is not None and x == x and math.isfinite(x)]
+-    return sum(xs) / len(xs) if xs else float("nan")
+-
+-
+-def _rank_trong_cum(labels, cnt):
+-    torch = _torch()
+-    H, N = labels.shape
+-    cnt_i = cnt.long()
+-    start_c = cnt_i.cumsum(-1) - cnt_i
+-    srt = torch.argsort(labels, dim=-1, stable=True)
+-    lab_srt = labels.gather(-1, srt)
+-    pos = torch.arange(N, device=labels.device).view(1, -1).expand(H, -1)
+-    rank_srt = pos - start_c.gather(-1, lab_srt)
+-    return torch.zeros_like(rank_srt).scatter_(-1, srt, rank_srt).float()
+-
+-
+-def _chon_budget(score, cnt, labels, rank_tok, budget):
+-    sc = score.masked_fill(cnt == 0, float("-inf"))
+-    order = sc.argsort(-1, descending=True)
+-    sz = cnt.gather(-1, order)
+-    take_s = (budget - (sz.cumsum(-1) - sz)).clamp(min=0)
+-    take_s = take_s.minimum(sz)
+-    take = take_s.new_zeros(take_s.shape).scatter_(-1, order, take_s)
+-    keep = rank_tok < take.gather(-1, labels)
+-    return keep, take
+-
+-
+-def _chuan_hoa(vvar, valid, nvar_mm, kieu):
+-    torch = _torch()
+-    if kieu == "mm":
+-        return nvar_mm
+-    if kieu == "rank":
+-        vv = vvar.masked_fill(~valid, float("-inf"))
+-        rk = vv.argsort(-1).argsort(-1).float()
+-        n_bo = (~valid).sum(-1, keepdim=True).float()
+-        n_ok = valid.sum(-1, keepdim=True).float()
+-        return ((rk - n_bo).clamp(min=0) / (n_ok - 1).clamp(min=1)).masked_fill(~valid, 0)
+-    if kieu == "lr":
+-        med = torch.nanmedian(vvar.masked_fill(~valid, float("nan")), dim=-1, keepdim=True).values
+-        s = torch.log(vvar.clamp(min=1e-12) / med.clamp(min=1e-12)) / LR_C
+-        return s.clamp(0, 1).masked_fill(~valid, 0)
+-    raise ValueError(kieu)
+-
+-
+-def phan_tich(q, K, V, labels, nvar, vvar, keep_ratio, obs_len,
+-              K_luon=None, V_luon=None, sm_scale=None, chi_goc=False):
+-    torch = _torch()
+-    with torch.no_grad():
+-        q, K, V = q.float(), K.float(), V.float()
+-        H, N, D = K.shape
+-        labels = labels.long().reshape(H, N)
+-        Kc = nvar.reshape(H, -1).shape[-1]
+-        nvar = nvar.float().reshape(H, Kc).to(K.device)
+-        vvar = vvar.float().reshape(H, Kc).to(K.device)
+-        s = sm_scale if sm_scale is not None else 1.0 / math.sqrt(D)
+-        if K_luon is None:
+-            K_luon = K.new_zeros(H, 0, D)
+-            V_luon = V.new_zeros(H, 0, V.shape[-1])
+-        Kx, Vx = K_luon.float(), V_luon.float()
+-        Dv = V.shape[-1]
+-
+-        lg = torch.einsum("hd,hnd->hn", q, K) * s
+-        lgx = torch.einsum("hd,hmd->hm", q, Kx) * s
+-        mx = lg.max(-1, keepdim=True).values
+-        if lgx.shape[-1]:
+-            mx = torch.maximum(mx, lgx.max(-1, keepdim=True).values)
+-        e, ex = torch.exp(lg - mx), torch.exp(lgx - mx)
+-        Z = e.sum(-1, keepdim=True) + ex.sum(-1, keepdim=True)
+-        pi, pix = e / Z, ex / Z
+-        o = torch.einsum("hn,hnd->hd", pi, V) + torch.einsum("hm,hmd->hd", pix, Vx)
+-
+-        ones = torch.ones(H, N, device=K.device)
+-        cnt = torch.zeros(H, Kc, device=K.device).scatter_add_(1, labels, ones)
+-        n1 = cnt.clamp(min=1)
+-        iD = labels.unsqueeze(-1).expand(-1, -1, D)
+-        C = torch.zeros(H, Kc, D, device=K.device).scatter_add_(1, iD, K) / n1.unsqueeze(-1)
+-        valid = cnt > 0
+-        lc = torch.einsum("hd,hkd->hk", q, C) * s          # = trung binh logit trong cum
+-
+-        budget = max(int(float(keep_ratio) * (N + obs_len)) - obs_len, 0)
+-        rank_tok = _rank_trong_cum(labels, cnt)
+-
+-        def dau_ra(keep):
+-            l = torch.cat([lg.masked_fill(~keep, float("-inf")), lgx], -1)
+-            w = torch.softmax(l, -1)
+-            return torch.einsum("hn,hnd->hd", w[:, :N], V) + torch.einsum("hm,hmd->hd", w[:, N:], Vx)
+-
+-        def sai_so(oh):
+-            return (o - oh).norm(dim=-1) / o.norm(dim=-1).clamp(min=1e-12)
+-
+-        keep0, take0 = _chon_budget(lc, cnt, labels, rank_tok, budget)
+-        o0 = dau_ra(keep0)
+-        e0 = sai_so(o0)
+-        mass0 = (pi * keep0).sum(-1)
+-        Cg = {"e0": e0.mean().item(), "mass0": mass0.mean().item()}
+-        if chi_goc:
+-            return {"C": Cg}
+-
+-        iDv = labels.unsqueeze(-1).expand(-1, -1, Dv)
+-        mass = torch.zeros(H, Kc, device=K.device).scatter_add_(1, labels, pi)
+-        piv = torch.zeros(H, Kc, Dv, device=K.device).scatter_add_(1, iDv, pi.unsqueeze(-1) * V)
+-
+-        # ---- khoang cach Jensen: that (tu moi key) va xap xi luu duoc ----
+-        l2 = torch.zeros(H, Kc, device=K.device).scatter_add_(1, labels, lg * lg) / n1
+-        J_full = 0.5 * (l2 - lc * lc).clamp(min=0)                     # (s^2/2) q^T Sigma q, chinh xac
+-        K2 = torch.zeros(H, Kc, D, device=K.device).scatter_add_(1, iD, K * K) / n1.unsqueeze(-1)
+-        varK = (K2 - C * C).clamp(min=0)                               # phuong sai Key tung kenh
+-        J_diag = 0.5 * s * s * torch.einsum("hd,hkd->hk", q * q, varK)
+-        J_iso = 0.5 * s * s * (q * q).sum(-1, keepdim=True) * varK.mean(-1)
+-
+-        # ---- A. tuong quan tren cum ranh gioi ----
+-        r_m = (mass / n1).clamp(min=1e-38).log() - lc + (mx + Z.log())  # = log mean exp(l) - mean l
+-        vbar = piv / mass.clamp(min=1e-38).unsqueeze(-1)
+-        r_v = (vbar - o0.unsqueeze(1)).norm(dim=-1).clamp(min=1e-38).log()
+-        r = r_m + r_v
+-        cut = lc.masked_fill(~(take0 > 0), float("inf")).min(-1, keepdim=True).values
+-        bien = valid & ((lc - cut).abs() <= math.log(BIEN)) & (mass > 0)
+-
+-        s_norm = {k: _chuan_hoa(vvar, valid, nvar, k) for k in CHUAN_HOA}
+-        du_doan = {"nvar": nvar, "J_full": J_full, "J_diag": J_diag, "J_iso": J_iso}
+-        A = {}
+-        cap = [("r", r), ("r_m", r_m), ("r_v", r_v)]
+-        per = defaultdict(list)
+-        for h in range(H):
+-            b = bien[h]
+-            for tr, rr in cap:
+-                for tx, xx in du_doan.items():
+-                    per[f"{tr}~{tx}"].append(_spearman_t(rr[h][b], xx[h][b]))
+-            per["nvar~J_full"].append(_spearman_t(nvar[h][b], J_full[h][b]))
+-            rxy = _spearman_t(r_m[h][b], nvar[h][b])
+-            rxz = _spearman_t(r_m[h][b], J_full[h][b])
+-            ryz = _spearman_t(nvar[h][b], J_full[h][b])
+-            per["r_m~nvar|J_full"].append(_partial(rxy, rxz, ryz))
+-        A = {k: _nanmean(v) for k, v in per.items()}
+-        A["so_cum_bien_tb"] = bien.float().sum(-1).mean().item()
+-
+-        # ---- B. gamma_first (nvar min-max) ----
+-        Sx = torch.exp(lc - lc.masked_fill(~valid, -1e30).max(-1, keepdim=True).values)
+-        vao, ra = (take0 > 0) & valid, (take0 == 0) & valid
+-        gf = []
+-        for h in range(H):
+-            Si, si = Sx[h][vao[h]], nvar[h][vao[h]]
+-            Sj, sj = Sx[h][ra[h]], nvar[h][ra[h]]
+-            if Si.numel() == 0 or Sj.numel() == 0:
+-                gf.append(float("inf"))
+-                continue
+-            num = Si.unsqueeze(1) - Sj.unsqueeze(0)
+-            den = Sj.unsqueeze(0) * sj.unsqueeze(0) - Si.unsqueeze(1) * si.unsqueeze(1)
+-            g = torch.where(den > 0, num / den.clamp(min=1e-38), torch.full_like(num, float("inf")))
+-            gf.append(g.min().item())
+-        gft = torch.tensor(gf)
+-        fin = gft[torch.isfinite(gft)]
+-        B = {"gamma_first_q50": fin.median().item() if fin.numel() else float("inf"),
+-             "ty_le_head_khong_bao_gio_doi": (~torch.isfinite(gft)).float().mean().item()}
+-
+-        # ---- C. bien the ----
+-        bt = {}
+-        for k in CHUAN_HOA:
+-            for g in GAMMAS:
+-                bt[f"{k}_g={g:g}"] = lc + torch.log1p(g * s_norm[k])
+-        bt["jensen_full"] = lc + J_full          # tham chieu: hieu chinh Jensen bac hai (khong luu duoc re)
+-        bt["jensen_diag"] = lc + J_diag          # tham chieu: ban cheo (luu duoc, H x K x D)
+-        for ten, sc in bt.items():
+-            keep, _ = _chon_budget(sc, cnt, labels, rank_tok, budget)
+-            eg = sai_so(dau_ra(keep))
+-            doi = (keep ^ keep0).float().sum(-1) / N
+-            co = (doi > 0).float().sum().item()
+-            Cg[ten] = {
+-                "tok": 100 * doi.mean().item(),
+-                "dm": 1e3 * ((pi * keep).sum(-1) - mass0).mean().item(),
+-                "de": 1e3 * (eg - e0).mean().item(),
+-                "win": 100 * ((eg < e0) & (doi > 0)).float().sum().item() / co if co else float("nan"),
+-            }
+-        return {"A": A, "B": B, "C": Cg}
+-
+-
+-class BoGhi:
+-    def __init__(self, duong_dan):
+-        self.f = open(duong_dan, "a", encoding="utf-8")
+-
+-    def them(self, meta, **kw):
+-        kq = phan_tich(**kw)
+-        self.f.write(json.dumps({"meta": meta, **kq}, ensure_ascii=False) + "\n")
+-        self.f.flush()
+-        return kq
+-
+-    def dong(self):
+-        self.f.close()
+-
+-
+-# ================================================================== tong hop
+-# (chi dung json/math, chay duoc ca tren may khong co torch)
+-def _thong_ke_doc(rows, getter):
+-    by = defaultdict(list)
+-    for r in rows:
+-        v = getter(r)
+-        if v is not None and v == v and math.isfinite(v):
+-            by[r["meta"]["tai_lieu"]].append(v)
+-    dm = [sum(v) / len(v) for v in by.values() if v]
+-    if not dm:
+-        return float("nan"), float("nan"), float("nan")
+-    m = sum(dm) / len(dm)
+-    sd = (sum((x - m) ** 2 for x in dm) / max(len(dm) - 1, 1)) ** 0.5
+-    return m, sd / len(dm) ** 0.5, sum(x < 0 for x in dm) / len(dm)
+-
+-
+-def _gate_doc(rows, ten, gate):
+-    """Delta e (x1e-3) trung binh tren MOI layer, boost chi o layer trong gate (layer khac = 0)."""
+-    by = defaultdict(list)
+-    for r in rows:
+-        v = r["C"][ten]["de"] if r["meta"]["layer"] in gate else 0.0
+-        by[(r["meta"]["tai_lieu"])].append(v)
+-    dm = [sum(v) / len(v) for v in by.values()]
+-    m = sum(dm) / len(dm)
+-    sd = (sum((x - m) ** 2 for x in dm) / max(len(dm) - 1, 1)) ** 0.5
+-    return m, sd / len(dm) ** 0.5, sum(x < 0 for x in dm) / len(dm)
+-
+-
+-def tong_hop(duong_dan):
+-    rows = [json.loads(l) for l in open(duong_dan, encoding="utf-8") if l.strip()]
+-    chinh = [r for r in rows if "A" in r]
+-    goc = [r for r in rows if "A" not in r]
+-    nl = 1 + max(r["meta"]["layer"] for r in chinh)
+-    GATES = {"L0": {0}, "L0-1": {0, 1}, "L0-2": {0, 1, 2}, "L0-3": {0, 1, 2, 3}, "all": set(range(nl))}
+-    taps = sorted({r["meta"]["tap"] for r in chinh}) + ["ALL"]
+-    keeps = sorted({r["meta"]["keep"] for r in chinh}, reverse=True)
+-
+-    for keep in keeps:
+-        for tap in taps:
+-            R = [r for r in chinh if r["meta"]["keep"] == keep and (tap == "ALL" or r["meta"]["tap"] == tap)]
+-            if not R:
+-                continue
+-            print(f"\n######## tap={tap}  keep={keep:g}  (dong={len(R)})")
+-            for nhom, f in (("L0-1", lambda L: L <= 1), ("L2+", lambda L: L >= 2)):
+-                Rg = [r for r in R if f(r["meta"]["layer"])]
+-                g = lambda k: _thong_ke_doc(Rg, lambda r: r["A"].get(k))[0]
+-                print(f"  [{nhom}] L2: r_m~nvar={g('r_m~nvar'):+.3f}  r_v~nvar={g('r_v~nvar'):+.3f}  r~nvar={g('r~nvar'):+.3f}"
+-                      f"   gamma_first_q50={_thong_ke_doc(Rg, lambda r: r['B']['gamma_first_q50'])[0]:.3f}")
+-                print(f"  [{nhom}] L3: r_m~J_full={g('r_m~J_full'):+.3f}  r_m~J_diag={g('r_m~J_diag'):+.3f}  r_m~J_iso={g('r_m~J_iso'):+.3f}"
+-                      f"  nvar~J_full={g('nvar~J_full'):+.3f}  r_m~nvar|J_full={g('r_m~nvar|J_full'):+.3f}")
+-                print(f"  [{nhom}] e0={_thong_ke_doc(Rg, lambda r: r['C']['e0'])[0]:.4f}  mass0={_thong_ke_doc(Rg, lambda r: r['C']['mass0'])[0]:.4f}")
+-                print(f"     {'bien the':<14}{'tok%':>7}{'dmass e-3':>11}{'de e-3':>9}{'±se':>7}{'doc<0':>7}{'win%':>6}")
+-                for ten in [f"{k}_g={x:g}" for k in CHUAN_HOA for x in GAMMAS] + ["jensen_diag", "jensen_full"]:
+-                    de, se, fn = _thong_ke_doc(Rg, lambda r: r["C"][ten]["de"])
+-                    print(f"     {ten:<14}{_thong_ke_doc(Rg, lambda r: r['C'][ten]['tok'])[0]:>7.3f}"
+-                          f"{_thong_ke_doc(Rg, lambda r: r['C'][ten]['dm'])[0]:>+11.3f}{de:>+9.3f}{se:>7.3f}{fn:>7.2f}"
+-                          f"{_thong_ke_doc(Rg, lambda r: r['C'][ten]['win'])[0]:>6.1f}")
+-
+-            # ---- L4: boost theo layer, so voi moc cong bang ----
+-            e_sq = _thong_ke_doc(R, lambda r: r["C"]["e0"])[0]
+-            print(f"  L4 boost theo layer: Delta e (x1e-3) trung binh tren {nl} layer; e(SQ, moi layer)={1e3*e_sq:.1f}e-3")
+-            print(f"     {'bien the':<14}" + "".join(f"{gn:>16}" for gn in GATES))
+-            for ten in [f"mm_g={x:g}" for x in GAMMAS] + [f"rank_g={x:g}" for x in (1.0, 2.0, 4.0)] + [f"lr_g={x:g}" for x in (1.0, 2.0, 4.0)]:
+-                cells = []
+-                for gn, gs in GATES.items():
+-                    m, se, fn = _gate_doc(R, ten, gs)
+-                    cells.append(f"{m:+8.2f}({fn:.2f})")
+-                print(f"     {ten:<14}" + "".join(f"{c:>16}" for c in cells))
+-            # moc dense L0-1 cung tong ngan sach: L0-1 doc het (e=0), L2+ giu keep_deep
+-            keep_deep = (keep * nl - 2) / (nl - 2)
+-            G = [r for r in goc if abs(r["meta"]["keep"] - keep_deep) < 5e-3
+-                 and (tap == "ALL" or r["meta"]["tap"] == tap)]
+-            if G:
+-                e_deep = _thong_ke_doc(G, lambda r: r["C"]["e0"])[0]
+-                e_dense = e_deep * (nl - 2) / nl
+-                print(f"  Moc dense L0-1 cung ngan sach (L2+ giu {100*keep_deep:.1f}%): e={1e3*e_dense:.1f}e-3"
+-                      f"  -> so voi SQ: {1e3*(e_dense-e_sq):+.1f}e-3")
+-            else:
+-                print(f"  (chua co dong chi_goc voi keep={keep_deep:.3f} -> chay --keep_deep de co moc dense L0-1)")
+-
+-
+-def tu_kiem_tra():
+-    torch = _torch()
+-    torch.manual_seed(0)
+-    H, N, D, Kc, M = 4, 1500, 64, 75, 120
+-    labels = torch.randint(0, Kc, (H, N))
+-    cen = torch.randn(H, Kc, D)
+-    sp = (0.2 + torch.rand(H, Kc, 1))
+-    K = cen.gather(1, labels.unsqueeze(-1).expand(-1, -1, D)) + sp.gather(1, labels.unsqueeze(-1)) * torch.randn(H, N, D)
+-    V = torch.randn(H, N, D)
+-    cnt = torch.zeros(H, Kc).scatter_add_(1, labels, torch.ones(H, N)).clamp(min=1)
+-    mu = torch.zeros(H, Kc, D).scatter_add_(1, labels.unsqueeze(-1).expand(-1, -1, D), V) / cnt.unsqueeze(-1)
+-    vv = torch.zeros(H, Kc).scatter_add_(1, labels, (V - mu.gather(1, labels.unsqueeze(-1).expand(-1, -1, D))).pow(2).sum(-1)) / cnt
+-    nv = (vv - vv.min(-1, keepdim=True).values) / (vv.max(-1, keepdim=True).values - vv.min(-1, keepdim=True).values)
+-    for kr in (0.3, 0.1):
+-        kq = phan_tich(torch.randn(H, D) * 2, K, V, labels, nv, vv, keep_ratio=kr, obs_len=100,
+-                       K_luon=torch.randn(H, M, D), V_luon=torch.randn(H, M, D))
+-        print(kr, json.dumps(kq["A"])[:400])
+-        print(kr, "e0", kq["C"]["e0"], "jensen_full", kq["C"]["jensen_full"])
+-    print(phan_tich(torch.randn(H, D), K, V, labels, nv, vv, keep_ratio=0.25, obs_len=100, chi_goc=True))
+-    print("OK")
+-
+-
+-if __name__ == "__main__":
+-    if len(sys.argv) >= 2 and sys.argv[1] == "tu_kiem_tra":
+-        tu_kiem_tra()
+-    elif len(sys.argv) >= 3 and sys.argv[1] == "tong_hop":
+-        tong_hop(sys.argv[2])
+-    else:
+-        print(__doc__)
+diff --git a/value_aware_squeezed_project/patches/offline_clustering_value_aware.py b/value_aware_squeezed_project/patches/offline_clustering_value_aware.py
+index b1f6f50..4fa7610 100644
+--- a/value_aware_squeezed_project/patches/offline_clustering_value_aware.py
++++ b/value_aware_squeezed_project/patches/offline_clustering_value_aware.py
+@@ -21,7 +21,7 @@ Cách dùng:
+         --output_path /tmp/clusters/2wikimqa/ \\
+         --percent_clusters 5 \\
+         --observation_window 100 \\
+-        --alpha 1.0 --beta 0.5 --gamma 0.3 \\
++        --alpha 1.0 --beta 0.3 --gamma 0 \\
+         --device 0
+ """
+ 
+@@ -84,9 +84,9 @@ def parse_args():
+     # Value-aware specific
+     p.add_argument("--alpha", type=float, default=1.0,
+                    help="Trọng số K trong joint K-V clustering")
+-    p.add_argument("--beta", type=float, default=0.5,
++    p.add_argument("--beta", type=float, default=0.3,
+                    help="Trọng số V. 0 = tắt value-aware (về baseline gốc)")
+-    p.add_argument("--gamma", type=float, default=0.3,
++    p.add_argument("--gamma", type=float, default=0.0,
+                    help="Hệ số boost variance khi tính threshold/retrieve")
+     p.add_argument("--kmeans_iters", type=int, default=100)
+     p.add_argument("--max_length", type=int, default=0,
+diff --git a/value_aware_squeezed_project/scripts/bang_chinh.py b/value_aware_squeezed_project/scripts/bang_chinh.py
+new file mode 100644
+index 0000000..0c2ece4
+--- /dev/null
++++ b/value_aware_squeezed_project/scripts/bang_chinh.py
+@@ -0,0 +1,133 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""
++bang_chinh.py - Table I, Table II va muc tang gop cua bai bao, tinh lai tu file pred.
++
++  All-KV           : pred_baseline/LLaMA-2-7B-32K_baseline
++  ClusterKV        : pred_s<seed>_bgt
++  Squeezed Attn    : pred_s<seed>_thr
++  Joint KVCluster  : pred_E1_b<beta>_g0_s<seed>_thr      (gamma = 0)
++
++Table II: voi moi beta, hieu F1 so voi Squeezed Attention (cung seed) tren VALIDATION,
++trung binh qua 3 muc nen cho tung tap; All = TB 9 o; wins = so o > 0.
++Gop (pooled): moi cau lay TB hieu qua seed va qua 3 muc nen, bootstrap tren tat ca cau.
++
++Truoc khi chay: python3 tach_mfqa.py  (tach multifieldqa_en -> _val / _test).
++
++CACH DUNG (thu muc scripts/):
++  python3 bang_chinh.py                       # beta chon = 0.3, luoi beta = 0.05 0.3 1.2
++  python3 bang_chinh.py --betas "0.05 0.3 1.2" --beta 0.3
++"""
++import argparse
++import glob
++import os
++import sys
++
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import thong_ke as T  # noqa: E402
++
++TEST = ["qasper", "narrativeqa", "multifieldqa_en_test"]
++VAL = ["qasper_val", "narrativeqa_val", "multifieldqa_en_val"]
++
++
++def tim(a, thu_muc, p, ds):
++    if p is None:
++        f = os.path.join(a.root, thu_muc, f"{a.model}_baseline", f"{ds}.jsonl")
++        return f if os.path.exists(f) else None
++    f = os.path.join(a.root, thu_muc, f"{a.model}_PC{a.pc}_PERC{p / 100:.1f}", f"{ds}.jsonl")
++    return f if os.path.exists(f) else None
++
++
++def diem(a, thu_muc, p, ds):
++    f = tim(a, thu_muc, p, ds)
++    if not f:
++        raise FileNotFoundError(f"thieu {thu_muc} p={p} {ds}")
++    return T.diem_tung_cau(f, ds, a.root)
++
++
++def ms(xs):
++    m = sum(xs) / len(xs)
++    sd = (sum((x - m) ** 2 for x in xs) / (len(xs) - 1)) ** 0.5 if len(xs) > 1 else 0.0
++    return m, sd
++
++
++def hieu_theo_cau(a, beta, p, ds):
++    """Hieu (JKV - SQ) cua tung cau, trung binh qua seed."""
++    tong = None
++    for s in a.seeds:
++        sq = diem(a, f"pred_s{s}_thr", p, ds)
++        jk = diem(a, f"pred_E1_b{beta}_g0_s{s}_thr", p, ds)
++        d = [y - x for x, y in zip(sq, jk)]
++        tong = d if tong is None else [u + v for u, v in zip(tong, d)]
++    return [x / len(a.seeds) for x in tong]
++
++
++def gop(a, beta, tap):
++    vals = []
++    for ds in tap:
++        theo_p = [hieu_theo_cau(a, beta, p, ds) for p in a.muc_nen]
++        vals += [sum(v) / len(v) for v in zip(*theo_p)]
++    return T.boot_gop(vals, B=a.B), len(vals)
++
++
++def main():
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("--root", default=os.environ.get("ROOT", T.ROOT_MAC_DINH))
++    ap.add_argument("--model", default="LLaMA-2-7B-32K")
++    ap.add_argument("--pc", type=int, default=5)
++    ap.add_argument("--beta", default="0.3", help="beta bao cao trong Table I")
++    ap.add_argument("--betas", default="0.05 0.3 1.2", help="luoi beta cua Table II")
++    ap.add_argument("--muc_nen", default="70 80 90")
++    ap.add_argument("--seeds", default="0 1 2")
++    ap.add_argument("--B", type=int, default=10000)
++    a = ap.parse_args()
++    a.root = os.path.abspath(a.root)
++    a.muc_nen = [int(x) for x in a.muc_nen.split()]
++    a.seeds = a.seeds.split()
++    print(f"[root] {a.root}\n[seeds] {a.seeds}  [muc nen] {a.muc_nen}  [beta] {a.beta}  [luoi] {a.betas}")
++
++    # ---------------- Table I (test) ----------------
++    print("\n===== Table I: QA F1 tren TEST (TB +- std qua seed) =====")
++    print("All-KV: " + "  ".join(f"{ds}={sum(x) / len(x):.2f}"
++                                  for ds in TEST for x in [diem(a, "pred_baseline", None, ds)]))
++    hang = [("ClusterKV", "pred_s{s}_bgt"), ("Squeezed Attn", "pred_s{s}_thr"),
++            ("Joint KVCluster", f"pred_E1_b{a.beta}_g0_s{{s}}_thr")]
++    for p in a.muc_nen:
++        for ten, mau in hang:
++            o = []
++            for ds in TEST:
++                v = [sum(x) / len(x) for s in a.seeds for x in [diem(a, mau.format(s=s), p, ds)]]
++                o.append("%.2f+-%.2f" % ms(v))
++            print(f"  {ten:<16} {p}%  " + "  ".join(o))
++    print("\n----- Joint KVCluster - Squeezed Attention (test) -----")
++    d_o = []
++    for ds in TEST:
++        for p in a.muc_nen:
++            d = hieu_theo_cau(a, a.beta, p, ds)
++            m = sum(d) / len(d)
++            d_o.append(m)
++            print(f"  {ds:<22} {p}%  {m:+.2f}")
++    print(f"  thang {sum(x > 0 for x in d_o)}/{len(d_o)}, TB {sum(d_o) / len(d_o):+.2f}, "
++          f"tu {min(d_o):+.2f} den {max(d_o):+.2f}")
++    (m, lo, hi), n = gop(a, a.beta, TEST)
++    print(f"  GOP {n} cau test: {m:+.2f}  95% CI [{lo:+.2f}, {hi:+.2f}]")
++
++    # ---------------- Table II (validation) ----------------
++    print("\n===== Table II: chon beta tren VALIDATION (hieu so voi Squeezed Attention) =====")
++    print(f"  {'beta':<6}{'Qasper':>9}{'MF':>9}{'NQA':>9}{'All':>9}{'wins':>7}")
++    for b in a.betas.split():
++        try:
++            o = {(ds, p): (lambda d: sum(d) / len(d))(hieu_theo_cau(a, b, p, ds)) for ds in VAL for p in a.muc_nen}
++        except FileNotFoundError as e:
++            print(f"  {b:<6} THIEU: {e}")
++            continue
++        per = {ds: sum(o[(ds, p)] for p in a.muc_nen) / len(a.muc_nen) for ds in VAL}
++        tat_ca = sum(o.values()) / len(o)
++        print(f"  {b:<6}{per['qasper_val']:>+9.2f}{per['multifieldqa_en_val']:>+9.2f}"
++              f"{per['narrativeqa_val']:>+9.2f}{tat_ca:>+9.2f}{sum(v > 0 for v in o.values()):>5}/9")
++    (m, lo, hi), n = gop(a, a.beta, VAL)
++    print(f"  GOP {n} cau validation, beta={a.beta}: {m:+.2f}  95% CI [{lo:+.2f}, {hi:+.2f}]")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/value_aware_squeezed_project/scripts/bang_iso_budget.py b/value_aware_squeezed_project/scripts/bang_iso_budget.py
+index f4ea0cd..4013b6d 100644
+--- a/value_aware_squeezed_project/scripts/bang_iso_budget.py
++++ b/value_aware_squeezed_project/scripts/bang_iso_budget.py
+@@ -23,10 +23,11 @@ import random
+ import sys
+ 
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-import kiem_tra_gamma_layer as K  # noqa: E402
++import thong_ke as K  # noqa: E402
+ import xuat_ket_qua as X  # noqa: E402
+ 
+-TAP = {"test": K.TEST, "val": K.VAL}
++TAP = {"test": ["qasper", "narrativeqa", "multifieldqa_en_test"],
++       "val": ["qasper_val", "narrativeqa_val", "multifieldqa_en_val"]}
+ TEN = {"qasper": "Qasper", "narrativeqa": "NarrativeQA", "multifieldqa_en": "MultiFieldQA-en"}
+ 
+ 
+@@ -73,7 +74,7 @@ def boot_pool(vals, B, seed=0):
+ 
+ def main():
+     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+-    ap.add_argument("--root", default=os.environ.get("ROOT", K._ROOT))
++    ap.add_argument("--root", default=os.environ.get("ROOT", K.ROOT_MAC_DINH))
+     ap.add_argument("--model", default="LLaMA-2-7B-32K")
+     ap.add_argument("--pc", type=int, default=5)
+     ap.add_argument("--beta", default="0.3")
+diff --git a/value_aware_squeezed_project/scripts/cham_lai_cat_cau.py b/value_aware_squeezed_project/scripts/cham_lai_cat_cau.py
+deleted file mode 100644
+index 918b686..0000000
+--- a/value_aware_squeezed_project/scripts/cham_lai_cat_cau.py
++++ /dev/null
+@@ -1,146 +0,0 @@
+-"""cham_lai_cat_cau.py — cham lai F1 sau khi CAT cau tra loi (phan tich phu, CPU).
+-
+-Muc dich: tach "gamma lay dung noi dung" ra khoi "gamma lam cau tra loi dai/lap".
+-Bang chinh van giu dung chuan LongBench (cach 'goc'); cac cach cat chi de phan tich.
+-
+-Cach cat:
+-  goc      : khong cat (phai khop bao_cao_test_g*.txt -> kiem tra script dung)
+-  dong_dau : chi giu dong dau tien khong rong
+-  bo_bia   : cat tai cho mo hinh tu bia tiep "Question:", "Answer:", "Q:", "\\n\\n"
+-
+-So sanh ghep cap: cung tap, cung muc nen, cung seed, cung cau (theo thu tu dong).
+-CI 95%: bootstrap theo CAU (moi cau = trung binh qua cac seed).
+-
+-Chay (tren server, thu muc chua script nay):
+-  python3 cham_lai_cat_cau.py                    # test, gamma 2 4 8
+-  python3 cham_lai_cat_cau.py --tap val
+-"""
+-import argparse
+-import glob
+-import json
+-import os
+-import random
+-import re
+-import sys
+-
+-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-from xuat_ket_qua import qa_f1  # dung DUNG ham cham cua du an
+-
+-TAP = {"test": ["qasper", "narrativeqa", "multifieldqa_en_test"],
+-       "val": ["qasper_val", "narrativeqa_val", "multifieldqa_en_val"]}
+-MOC_UNG_VIEN = ["pred_E1_b0_g0_s{s}_bgt_gl0-1", "pred_E1_b0_g0_s{s}_bgt", "pred_s{s}_bgt"]
+-MAU_GAMMA = "pred_E1_b0_g{g}_s{s}_bgt_gl0-1"
+-BIA = re.compile(r"\n\s*\n|(?:^|\n|\s)(?:Question|Answer|Q|A)\s*:", re.I)
+-
+-
+-def cat(pred, cach):
+-    if cach == "goc":
+-        return pred
+-    s = pred.lstrip()
+-    if cach == "dong_dau":
+-        return s.split("\n")[0]
+-    m = BIA.search(s, 1)                       # bo qua "Answer:" ngay dau cau
+-    return s[: m.start()] if m else s
+-
+-
+-def doc(path):
+-    with open(path, encoding="utf-8") as f:
+-        return [json.loads(l) for l in f if l.strip()]
+-
+-
+-def tim_moc(root, s, a):
+-    for mau in ([a.mau_moc] if a.mau_moc else MOC_UNG_VIEN):
+-        d = os.path.join(root, mau.format(s=s))
+-        if os.path.isdir(d):
+-            return d
+-    return None
+-
+-
+-def boot(per_cau, n=5000, rng=None):
+-    """per_cau: list hieu theo cau -> (TB, lo, hi)."""
+-    m = sum(per_cau) / len(per_cau)
+-    bs = sorted(sum(rng.choice(per_cau) for _ in per_cau) / len(per_cau) for _ in range(n))
+-    return m, bs[int(0.025 * n)], bs[int(0.975 * n)]
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("--root", default=os.environ.get("ROOT", "../../SqueezedAttention-main/LongBench"))
+-    ap.add_argument("--tap", default="test", choices=["test", "val"])
+-    ap.add_argument("--gamma", default="2 4 8")
+-    ap.add_argument("--seeds", default="0 1 2")
+-    ap.add_argument("--muc_nen", default="0.7 0.8 0.9")
+-    ap.add_argument("--model", default="LLaMA-2-7B-32K_PC5")
+-    ap.add_argument("--mau_moc", default="", help="vd pred_s{s}_bgt; rong = tu do")
+-    ap.add_argument("--out", default="ket_qua_gamma/cham_lai_cat_cau_{tap}.txt")
+-    a = ap.parse_args()
+-    rng = random.Random(0)
+-    seeds, gammas, mucs = a.seeds.split(), a.gamma.split(), a.muc_nen.split()
+-    out = []
+-    p = lambda *x: (print(*x), out.append(" ".join(str(y) for y in x)))
+-
+-    moc_dir = {s: tim_moc(a.root, s, a) for s in seeds}
+-    p(f"[root] {a.root}\n[tap] {a.tap}  [seeds] {seeds}  [muc nen] {mucs}")
+-    for s, d in moc_dir.items():
+-        p(f"[moc gamma=0, seed {s}] {d}")
+-    if None in moc_dir.values():
+-        sys.exit("!! khong tim thay thu muc moc; dat --mau_moc")
+-
+-    for cach in ["goc", "dong_dau", "bo_bia"]:
+-        p(f"\n===== cach cat: {cach} =====")
+-        p(f"{'o':28s}" + "".join(f"{'g=' + g:>24s}" for g in gammas))
+-        tong = {g: [] for g in gammas}                         # cac o cua moi gamma
+-        dai = {g: [0, 0] for g in ["0"] + gammas}              # so tu, so cau
+-        for ds in TAP[a.tap]:
+-            for muc in mucs:
+-                dong = f"{ds[:18]} {int(float(muc)*100)}%"
+-                cot = []
+-                for g in gammas:
+-                    per_cau = None
+-                    for s in seeds:
+-                        sub = f"{a.model}_PERC{muc}/{ds}.jsonl"
+-                        fm = os.path.join(moc_dir[s], sub)
+-                        fg = os.path.join(a.root, MAU_GAMMA.format(g=g, s=s), sub)
+-                        if not (os.path.exists(fm) and os.path.exists(fg)):
+-                            per_cau = None; break
+-                        M, G = doc(fm), doc(fg)
+-                        if len(M) != len(G) or any(x["answers"] != y["answers"] for x, y in zip(M, G)):
+-                            sys.exit(f"!! hai file khong cung thu tu cau: {fm} | {fg}")
+-                        h = [100 * (qa_f1(cat(y["pred"], cach), y["answers"])
+-                                    - qa_f1(cat(x["pred"], cach), x["answers"])) for x, y in zip(M, G)]
+-                        per_cau = h if per_cau is None else [u + v for u, v in zip(per_cau, h)]
+-                        for k, src in (("0", M), (g, G)):
+-                            if k == "0" and g != gammas[0]:
+-                                continue
+-                            dai[k][0] += sum(len(cat(z["pred"], cach).split()) for z in src)
+-                            dai[k][1] += len(src)
+-                    if per_cau is None:
+-                        cot.append(f"{'--':>24s}"); continue
+-                    per_cau = [v / len(seeds) for v in per_cau]
+-                    m, lo, hi = boot(per_cau, rng=rng)
+-                    tong[g].append(per_cau)
+-                    cot.append(f"{m:+7.2f} [{lo:+6.2f},{hi:+6.2f}]")
+-                p(f"{dong:28s}" + "".join(f"{c:>24s}" for c in cot))
+-        # TB moi o: bootstrap cau trong tung o, roi lay TB cac o
+-        dong = f"{'TB moi o':28s}"
+-        for g in gammas:
+-            o = tong[g]
+-            if not o:
+-                dong += f"{'--':>24s}"; continue
+-            m = sum(sum(x) / len(x) for x in o) / len(o)
+-            bs = sorted(sum(sum(rng.choice(x) for _ in x) / len(x) for x in o) / len(o) for _ in range(2000))
+-            dong += f"{m:+7.2f} [{bs[50]:+6.2f},{bs[1949]:+6.2f}]"
+-        p(dong)
+-        p("do dai TB (tu/cau): " + "  ".join(f"g={k}: {v[0]/max(v[1],1):.1f}" for k, v in dai.items()))
+-
+-    p("\nCach doc: hieu F1 x100 so voi gamma=0 (SQ), duong = gamma tot hon; [CI 95% bootstrap theo cau].")
+-    p("'goc' phai gan bang bao_cao_test_g*.txt. Neu gamma chi thang o 'dong_dau'/'bo_bia' ->")
+-    p("gamma lay dung noi dung hon nhung bi F1 phat vi cau tra loi dai.")
+-    f = a.out.format(tap=a.tap)
+-    os.makedirs(os.path.dirname(f) or ".", exist_ok=True)
+-    open(f, "w", encoding="utf-8").write("\n".join(out) + "\n")
+-    print(f"\n-> {f}")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/value_aware_squeezed_project/scripts/chay_lien_tuc.sh b/value_aware_squeezed_project/scripts/chay_lien_tuc.sh
+deleted file mode 100644
+index 5b8d2b8..0000000
+--- a/value_aware_squeezed_project/scripts/chay_lien_tuc.sh
++++ /dev/null
+@@ -1,62 +0,0 @@
+-#!/bin/bash
+-# ==============================================================================
+-# chay_lien_tuc.sh — Chay noi tiep, khong can ngoi canh:
+-#   1. VAL  : them gamma lon (mac dinh 16 32) de xem gamma tang con tot hon khong
+-#   2. TEST : gamma 2 4 8 tren qasper, narrativeqa (MFQA-test da co tu luot val)
+-#   3. Tong hop: chon gamma (val, du moi gamma), bao cao test tung gamma,
+-#      kiem tra xu huong theo gamma, dem cau loi, ve hinh
+-# Moi buoc chay lai duoc: phan da xong tu [SKIP].
+-#
+-# CACH CHAY (thu muc scripts/), tat terminal van chay tiep:
+-#   nohup bash chay_lien_tuc.sh > chay_lien_tuc.log 2>&1 &
+-#   tail -f chay_lien_tuc.log            # xem tien do
+-# Tuy chon:
+-#   GAMMA_VAL_THEM="16 32"  GAMMA_TEST="2 4 8"  GAMMA_CHINH=4  SEEDS="0 1 2"
+-#   BO_VAL=1 (bo buoc 1)    BO_TEST=1 (bo buoc 2)
+-# ==============================================================================
+-set -o pipefail
+-cd "$(dirname "${BASH_SOURCE[0]}")"
+-SCRIPTS="$(pwd)"
+-PY="${PY:-python3}"
+-SEEDS="${SEEDS:-0 1 2}"
+-GAMMA_CU="${GAMMA_CU:-2 4 8}"
+-GAMMA_VAL_THEM="${GAMMA_VAL_THEM:-16 32}"
+-GAMMA_TEST="${GAMMA_TEST:-2 4 8}"
+-GAMMA_CHINH="${GAMMA_CHINH:-4}"
+-OUT="${SCRIPTS}/ket_qua_gamma"
+-mkdir -p "$OUT/figs"
+-GAMMA_VAL_ALL="$(echo $GAMMA_CU $GAMMA_VAL_THEM | tr ' ' '\n' | sort -n | uniq | tr '\n' ' ')"
+-export SQ_DEBUG=0 TU_DONG=0          # tong hop lam o buoc 3, khong de run_repeat_gamma ghi de
+-
+-moc () { echo ""; echo "=================== $(date '+%F %T')  $* ==================="; }
+-
+-if [ "${BO_VAL:-0}" != "1" ] && [ -n "$GAMMA_VAL_THEM" ]; then
+-    moc "BUOC 1/3: VAL them gamma = $GAMMA_VAL_THEM"
+-    DATASETS="qasper_val narrativeqa_val multifieldqa_en" GAMMAS="$GAMMA_VAL_THEM" SEEDS="$SEEDS" \
+-        bash run_repeat_gamma.sh || echo "!! buoc 1 loi (xem log) - van chay tiep"
+-    $PY tach_mfqa.py || echo "!! tach_mfqa loi"
+-fi
+-
+-if [ "${BO_TEST:-0}" != "1" ]; then
+-    moc "BUOC 2/3: TEST gamma = $GAMMA_TEST"
+-    DATASETS="qasper narrativeqa" GAMMAS="$GAMMA_TEST" SEEDS="$SEEDS" \
+-        bash run_repeat_gamma.sh || echo "!! buoc 2 loi (xem log) - van chay tiep"
+-fi
+-
+-moc "BUOC 3/3: TONG HOP"
+-$PY kiem_tra_gamma_layer.py --gammas "$GAMMA_VAL_ALL" --seeds "$SEEDS" | tee "$OUT/chon_gamma_val_full.txt"
+-for G in $GAMMA_TEST; do
+-    $PY kiem_tra_gamma_layer.py --gammas "$G" --seeds "$SEEDS" --bao_cao_test "$G" | tee "$OUT/bao_cao_test_g${G}.txt"
+-done
+-$PY xu_huong_gamma.py --gammas "$GAMMA_VAL_ALL" --gammas_test "$GAMMA_TEST" --seeds "$SEEDS" | tee "$OUT/xu_huong_gamma.txt"
+-$PY dem_cau_loi.py --gammas "$GAMMA_VAL_ALL" --seeds "$SEEDS" | tee "$OUT/dem_cau_loi_val.txt"
+-$PY dem_cau_loi.py --ds "qasper narrativeqa multifieldqa_en_test" --gammas "$GAMMA_TEST" --seeds "$SEEDS" \
+-    | tee "$OUT/dem_cau_loi_test.txt"
+-$PY ve_hinh_longbench.py --gammas "$GAMMA_VAL_ALL" --seeds "$SEEDS" --lang en --out "$OUT/figs" \
+-    --test "$GAMMA_CHINH" || echo "!! ve hinh loi"
+-$PY xem_mau_cau.py --gammas "$GAMMA_VAL_ALL" --seed 0 --out "$OUT/mau_cau_val.md" || true
+-$PY xem_mau_cau.py --ds "qasper narrativeqa multifieldqa_en_test" --gammas "$GAMMA_TEST" --seed 0 \
+-    --out "$OUT/mau_cau_test.md" || true
+-
+-moc "XONG. Ket qua trong $OUT"
+-ls -1 "$OUT" "$OUT/figs"
+diff --git a/value_aware_squeezed_project/scripts/chay_toan_bo_valid_test.sh b/value_aware_squeezed_project/scripts/chay_toan_bo_valid_test.sh
+index 4317317..945174c 100755
+--- a/value_aware_squeezed_project/scripts/chay_toan_bo_valid_test.sh
++++ b/value_aware_squeezed_project/scripts/chay_toan_bo_valid_test.sh
+@@ -18,7 +18,7 @@
+ #   tmux new -s jkv                                  # nen chay trong tmux (dong SSH khong chet)
+ #   bash chay_toan_bo_valid_test.sh 2>&1 | tee chay_toan_bo.log
+ #   # chi 1 giai doan:  GIAI_DOAN="tong_hop" bash chay_toan_bo_valid_test.sh
+-#   # doi luoi:         BETAS="0.2 0.3 1.2" GAMMAS="0 0.1" bash chay_toan_bo_valid_test.sh
++#   # doi luoi:         BETAS="0.05 0.3 1.2" bash chay_toan_bo_valid_test.sh
+ # ==============================================================================
+ set -u
+ set -o pipefail
+@@ -34,7 +34,7 @@ SEEDS="${SEEDS:-0 1 2}"
+ PCTS="${PCTS:-0.7 0.8 0.9}"
+ MODES="${MODES:-threshold budget}"
+ BETAS="${BETAS:-0.05 0.1 0.2 0.3 0.5 1.0 1.2}"
+-GAMMAS="${GAMMAS:-0 0.1}"
++GAMMAS="${GAMMAS:-0}"
+ TEST_DS="${TEST_DS-qasper narrativeqa multifieldqa_en}"   # TEST_DS="" -> chi chay VALID
+ VAL_DS="${VAL_DS:-qasper_val narrativeqa_val}"
+ ALL_DS="$VAL_DS $TEST_DS"
+diff --git a/value_aware_squeezed_project/scripts/dem_cau_loi.py b/value_aware_squeezed_project/scripts/dem_cau_loi.py
+deleted file mode 100644
+index c48abbc..0000000
+--- a/value_aware_squeezed_project/scripts/dem_cau_loi.py
++++ /dev/null
+@@ -1,175 +0,0 @@
+-#!/usr/bin/env python3
+-# -*- coding: utf-8 -*-
+-"""
+-dem_cau_loi.py - Bien nhan xet "cau tra loi cua gamma>0 on hon gamma=0" thanh con so kiem dinh duoc.
+-
+-Voi moi cau, gan nhan LOI neu cau tra loi roi vao it nhat mot loai:
+-  rong      : rong hoac chi dau cau
+-  lap       : ty le 3-gram lap lai > 0.3 (cau bi lap tu / lap cum)
+-  qua_dai   : dai hon 3 lan dap an dai nhat va > 40 tu
+-  lac_de    : F1 = 0 va khong chua tu nao cua dap an (sau chuan hoa)
+-So sanh THEO CAP cung cau, cung seed: moc gamma=0 vs moi gamma (chi layer 0-1).
+-Kiem dinh McNemar chinh xac (nhi thuc) tren cac cau chi MOT ben bi loi.
+-
+-Dat CUNG thu muc voi xuat_ket_qua.py.
+-  python3 dem_cau_loi.py                       # 3 tap val x 3 muc nen x 3 seed, gamma 2 4 8
+-  python3 dem_cau_loi.py --ds "qasper narrativeqa multifieldqa_en_test" --gammas 4    # test
+-"""
+-import argparse
+-import json
+-import math
+-import os
+-import re
+-import sys
+-from collections import Counter
+-
+-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-import xuat_ket_qua as X  # noqa: E402
+-import kiem_tra_gamma_layer as K  # noqa: E402
+-
+-_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../SqueezedAttention-main/LongBench")
+-LOAI = ("rong", "lap", "qua_dai", "lac_de")
+-
+-
+-def tu(s):
+-    return re.findall(r"\w+", s.lower())
+-
+-
+-def loi_cua(pred, answers, goc):
+-    if goc in X.CAT_DONG_DAU:
+-        pred = pred.lstrip("\n").split("\n")[0]
+-    w = tu(pred)
+-    nhan = set()
+-    if not w:
+-        nhan.add("rong")
+-        return nhan
+-    if len(w) >= 6:
+-        g3 = [tuple(w[i:i + 3]) for i in range(len(w) - 2)]
+-        if 1 - len(set(g3)) / len(g3) > 0.3:
+-            nhan.add("lap")
+-    dmax = max((len(tu(a)) for a in answers), default=1)
+-    if len(w) > 40 and len(w) > 3 * dmax:
+-        nhan.add("qua_dai")
+-    if X.qa_f1(pred, answers) == 0:
+-        tu_da = set().union(*[set(tu(a)) for a in answers]) if answers else set()
+-        if not (set(w) & tu_da):
+-            nhan.add("lac_de")
+-    return nhan
+-
+-
+-def mcnemar(b, c):
+-    """p hai phia, nhi thuc chinh xac. b = chi moc loi, c = chi gamma loi."""
+-    n = b + c
+-    if n == 0:
+-        return 1.0
+-    k = min(b, c)
+-    p = sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n
+-    return min(1.0, 2 * p)
+-
+-
+-def doc(f):
+-    with open(f, encoding="utf-8") as fh:
+-        return [json.loads(l) for l in fh if l.strip()]
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("--root", default=os.environ.get("ROOT", _ROOT))
+-    ap.add_argument("--ds", default="qasper_val narrativeqa_val multifieldqa_en_val")
+-    ap.add_argument("--p", default="0.7 0.8 0.9")
+-    ap.add_argument("--gammas", default="2 4 8")
+-    ap.add_argument("--layers", default="0-1")
+-    ap.add_argument("--seeds", default="0 1 2")
+-    ap.add_argument("--model", default="LLaMA-2-7B-32K")
+-    ap.add_argument("--full_kv", default=os.environ.get("FULL_KV", ""),
+-                    help="thu muc Full KV (trong --root hoac tuyet doi): them cot ty le loi cua Full KV")
+-    a = ap.parse_args()
+-    root = os.path.abspath(a.root)
+-    gammas = a.gammas.split()
+-
+-    tong = {g: Counter() for g in ["0"] + gammas}
+-    full = Counter()
+-    n_full = 0
+-    if a.full_kv and not os.path.isabs(a.full_kv):
+-        a.full_kv = os.path.join(root, a.full_kv)
+-    if a.full_kv and not os.path.isdir(a.full_kv):
+-        print(f"!! khong thay Full KV {a.full_kv} -> bo cot Full")
+-        a.full_kv = ""
+-    cap = {g: [0, 0] for g in gammas}            # [chi moc loi, chi gamma loi]
+-    capk = {g: {k: [0, 0] for k in LOAI} for g in gammas}
+-    n_cau = 0
+-    thieu = []
+-    for ds in a.ds.split():
+-        goc = ds.replace("_val", "").replace("_test", "")
+-        for p in a.p.split():
+-            for s in a.seeds.split():
+-                cfg = f"{a.model}_PC5_PERC{p}"
+-                f0 = os.path.join(root, K.ten_thu_muc("0", s, a.layers), cfg, f"{ds}.jsonl")
+-                fs = {g: os.path.join(root, K.ten_thu_muc(g, s, a.layers), cfg, f"{ds}.jsonl")
+-                      for g in gammas}
+-                if not os.path.exists(f0) or any(not os.path.exists(f) for f in fs.values()):
+-                    thieu.append(f"{ds} {p} s{s}")
+-                    continue
+-                A = doc(f0)
+-                L0 = [loi_cua(r["pred"], r["answers"], goc) for r in A]
+-                ff = K._tim_full(a.full_kv, ds) if a.full_kv else None
+-                if ff:
+-                    F = doc(ff)
+-                    if len(F) == len(A):
+-                        n_full += len(F)
+-                        for r in F:
+-                            x = loi_cua(r["pred"], r["answers"], goc)
+-                            full["bat_ky"] += bool(x)
+-                            for k in x:
+-                                full[k] += 1
+-                n_cau += len(A)
+-                for x in L0:
+-                    tong["0"]["bat_ky"] += bool(x)
+-                    for k in x:
+-                        tong["0"][k] += 1
+-                for g, f in fs.items():
+-                    B = doc(f)
+-                    if len(B) != len(A):
+-                        thieu.append(f"{ds} {p} s{s} g{g} (so cau lech)")
+-                        continue
+-                    for x0, r in zip(L0, B):
+-                        x = loi_cua(r["pred"], r["answers"], goc)
+-                        tong[g]["bat_ky"] += bool(x)
+-                        for k in x:
+-                            tong[g][k] += 1
+-                        if x0 and not x:
+-                            cap[g][0] += 1
+-                        elif x and not x0:
+-                            cap[g][1] += 1
+-                        for k in LOAI:
+-                            if k in x0 and k not in x:
+-                                capk[g][k][0] += 1
+-                            elif k in x and k not in x0:
+-                                capk[g][k][1] += 1
+-    if not n_cau:
+-        sys.exit("!! khong co du lieu")
+-    print(f"[root] {root}\n[tap] {a.ds}  [nen] {a.p}  [seed] {a.seeds}  -> {n_cau} cau (tinh ca seed)")
+-    if thieu:
+-        print(f"[thieu] {len(thieu)} o, vd: {thieu[:3]}")
+-    cot_full = n_full == n_cau
+-    print(f"\n{'ty le cau loi (%)':<20}" + "".join(f"{'g=' + g:>10}" for g in ["0"] + gammas)
+-          + (f"{'Full KV':>10}" if cot_full else ""))
+-    for k in ("bat_ky",) + LOAI:
+-        print(f"{k:<20}" + "".join(f"{100 * tong[g][k] / n_cau:>10.2f}" for g in ["0"] + gammas)
+-              + (f"{100 * full[k] / n_full:>10.2f}" if cot_full else ""))
+-    if a.full_kv and not cot_full:
+-        print(f"  (Full KV chi khop {n_full}/{n_cau} cau -> bo cot Full KV)")
+-    print("\nSo theo cap cung cau (McNemar): chi moc loi / chi gamma loi / p")
+-    for g in gammas:
+-        b, c = cap[g]
+-        print(f"  g={g:<4} {b:>6} / {c:<6}  p = {mcnemar(b, c):.4f}"
+-              f"   ({'gamma it loi hon' if b > c else 'gamma nhieu loi hon' if c > b else 'bang nhau'})")
+-    print("\nTheo tung loai loi (McNemar): chi moc / chi gamma / p")
+-    print(f"{'':<10}" + "".join(f"{'g=' + g:>26}" for g in gammas))
+-    for k in LOAI:
+-        print(f"{k:<10}" + "".join(f"{capk[g][k][0]:>8} /{capk[g][k][1]:>5}  p={mcnemar(*capk[g][k]):.3f}" for g in gammas))
+-    print("\nLuu y: quy tac gan nhan la heuristic; doc vai cau trong mau_cau.md de kiem tra nhan co dung khong.")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/value_aware_squeezed_project/scripts/kiem_tra_gamma_layer.py b/value_aware_squeezed_project/scripts/kiem_tra_gamma_layer.py
+deleted file mode 100644
+index b2b3807..0000000
+--- a/value_aware_squeezed_project/scripts/kiem_tra_gamma_layer.py
++++ /dev/null
+@@ -1,361 +0,0 @@
+-#!/usr/bin/env python3
+-# -*- coding: utf-8 -*-
+-"""
+-kiem_tra_gamma_layer.py - Chon gamma cho boost theo layer (beta = 0) va bao cao tren test.
+-
+-Khac kiem_tra_cau_hinh_chung.py o 3 diem:
+-  1. Doc duoc thu muc co duoi _gl<layers> (vd pred_E1_b0_g4_s0_bgt_gl0-1).
+-  2. Moc la CUNG duong ong, gamma = 0 (pred_E1_b0_g0_s<seed>_bgt) -> so sanh THEO CAP
+-     (cung seed = cung phan cum, cung cau hoi), khong so voi mean cua thu muc khac.
+-  3. Chon gamma tren VAL bang quy tac 1-SE: trong cac gamma co hieu TB nam trong 1 SE
+-     cua gamma tot nhat, chon gamma NHO nhat. Test chi bao cao gamma da chon,
+-     kem paired bootstrap 95% CI va p-value hieu chinh Holm.
+-
+-Diem: qa_f1 x 100 (dung lai ham cua xuat_ket_qua.py - dat file nay CUNG thu muc).
+-
+-CACH DUNG (thu muc scripts/):
+-  python3 kiem_tra_gamma_layer.py                         # chon gamma tren val
+-  python3 kiem_tra_gamma_layer.py --bao_cao_test 4        # bao cao test cho gamma = 4
+-Tuy chon: --gammas "2 4 8" --layers 0-1 --muc_nen "70 80 90" --seeds "0 1 2"
+-"""
+-import argparse
+-import glob
+-import json
+-import math
+-import os
+-import random
+-import sys
+-
+-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-import xuat_ket_qua as X  # noqa: E402
+-
+-_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../SqueezedAttention-main/LongBench")
+-VAL = ["qasper_val", "narrativeqa_val", "multifieldqa_en_val"]
+-# Mau ten thu muc (doi qua bien moi truong, cac script khac dung chung):
+-#   MAU_MOC : thu muc moc gamma = 0      vd pred_s{seed}_thr  (SQ goc, luat threshold)
+-#   MAU_CH  : thu muc cau hinh gamma > 0 vd pred_E1_b0_g{gamma}_s{seed}-bn_thr_gl{layers}
+-# Mac dinh: luat budget nhu truoc.
+-MAU_MOC = os.environ.get("MAU_MOC", "pred_E1_b0_g0_s{seed}_bgt")
+-MAU_CH = os.environ.get("MAU_CH", "pred_E1_b0_g{gamma}_s{seed}_bgt_gl{layers}")
+-
+-
+-def ten_thu_muc(gamma, seed, layers):
+-    if str(gamma) == "0":
+-        return MAU_MOC.format(seed=seed, gamma=gamma, layers=layers)
+-    if not layers:
+-        return MAU_CH.replace("_gl{layers}", "").format(seed=seed, gamma=gamma, layers=layers)
+-    return MAU_CH.format(seed=seed, gamma=gamma, layers=layers)
+-TEST = ["qasper", "narrativeqa", "multifieldqa_en_test"]
+-
+-
+-def diem_tung_cau(path, ds, root):
+-    """-> list diem (x100) theo thu tu cau trong file."""
+-    goc = ds
+-    for d in ("_val", "_test"):
+-        if goc.endswith(d):
+-            goc = goc[: -len(d)]
+-    fn = None if goc in X.QA else X._metric_longbench(root, goc)
+-    out = []
+-    with open(path, encoding="utf-8") as f:
+-        for line in f:
+-            if not line.strip():
+-                continue
+-            r = json.loads(line)
+-            pred = r["pred"]
+-            if goc in X.CAT_DONG_DAU:
+-                pred = pred.lstrip("\n").split("\n")[0]
+-            if goc in X.QA:
+-                out.append(100.0 * X.qa_f1(pred, r["answers"]))
+-            else:
+-                out.append(100.0 * max(fn(pred, gt, all_classes=r.get("all_classes")) for gt in r["answers"]))
+-    return out
+-
+-
+-def tim_file(root, model, pc, gamma, seed, layers, p, ds):
+-    ten = ten_thu_muc(gamma, seed, layers)
+-    for d in glob.glob(os.path.join(root, ten, f"{model}_PC{pc}_PERC*")):
+-        if X._pct(d) == p:
+-            f = os.path.join(d, f"{ds}.jsonl")
+-            if os.path.exists(f):
+-                return f
+-    return None
+-
+-
+-def hieu_theo_cau(a, gamma, layers, ds, p):
+-    """Hieu (cau hinh - moc gamma 0) cua tung cau, trung binh qua seed. None neu thieu."""
+-    tong = None
+-    for s in a.seeds:
+-        fb = tim_file(a.root, a.model, a.pc, "0", s, "", p, ds)
+-        fc = tim_file(a.root, a.model, a.pc, gamma, s, layers, p, ds)
+-        if not fb or not fc:
+-            return None, f"thieu seed {s}: {'moc' if not fb else 'cau hinh'} ({ds} {p}%)"
+-        b, c = diem_tung_cau(fb, ds, a.root), diem_tung_cau(fc, ds, a.root)
+-        if len(b) != len(c) or not b:
+-            return None, f"so cau khac nhau seed {s} ({ds} {p}%): {len(b)} vs {len(c)}"
+-        d = [ci - bi for bi, ci in zip(b, c)]
+-        tong = d if tong is None else [x + y for x, y in zip(tong, d)]
+-    return [x / len(a.seeds) for x in tong], None
+-
+-
+-def bootstrap(cells, B=10000, seed=0):
+-    """cells: list cac list hieu theo cau. Bootstrap phan tang (lay lai cau trong tung o),
+-    thong ke = trung binh cac o (moi o trong so bang nhau). -> mean, se, lo, hi, p hai phia."""
+-    rng = random.Random(seed)
+-    m = sum(sum(c) / len(c) for c in cells) / len(cells)
+-    bs = []
+-    for _ in range(B):
+-        t = 0.0
+-        for c in cells:
+-            n = len(c)
+-            t += sum(c[rng.randrange(n)] for _ in range(n)) / n
+-        bs.append(t / len(cells))
+-    bs.sort()
+-    se = (sum((x - m) ** 2 for x in bs) / (B - 1)) ** 0.5
+-    lo, hi = bs[int(0.025 * B)], bs[int(0.975 * B) - 1]
+-    p = 2 * min(sum(x <= 0 for x in bs), sum(x >= 0 for x in bs)) / B
+-    return m, se, lo, hi, min(p, 1.0)
+-
+-
+-def holm(ps):
+-    order = sorted(range(len(ps)), key=lambda i: ps[i])
+-    adj, run = [0.0] * len(ps), 0.0
+-    for k, i in enumerate(order):
+-        run = max(run, min(1.0, (len(ps) - k) * ps[i]))
+-        adj[i] = run
+-    return adj
+-
+-
+-def f1_tb(a, gamma, layers, ds, p):
+-    """F1 tuyet doi (x100) trung binh qua cau va qua seed. None neu thieu."""
+-    vals = []
+-    for sd in a.seeds:
+-        f = tim_file(a.root, a.model, a.pc, gamma, sd, layers, p, ds)
+-        if not f:
+-            return None
+-        d = diem_tung_cau(f, ds, a.root)
+-        if not d:
+-            return None
+-        vals.append(sum(d) / len(d))
+-    return sum(vals) / len(vals)
+-
+-
+-def bang_f1(a, gammas, khoi, tieu_de):
+-    """Bang F1 TUYET DOI: moi dong = (tap, muc nen), moi cot = cau hinh; * = cao nhat dong."""
+-    cot = [("0", "")] + [(g, a.layers) for g in gammas]
+-    ten = ["g=0 (moc)"] + [f"g={g}" for g in gammas]
+-    print(f"\n----- F1 tuyet doi ({tieu_de}), TB {len(a.seeds)} seed -----")
+-    print(f"{'tap':<22}{'nen':>5}" + "".join(f"{t:>13}" for t in ten))
+-    tong = [[] for _ in cot]
+-    for ds in khoi:
+-        for p in a.muc_nen:
+-            v = [f1_tb(a, g, L, ds, p) for g, L in cot]
+-            ok = [x for x in v if x is not None]
+-            best = max(ok) if ok else None
+-            o = []
+-            for j, x in enumerate(v):
+-                if x is None:
+-                    o.append(f"{'--':>13}")
+-                else:
+-                    tong[j].append(x)
+-                    o.append(f"{x:>12.2f}{'*' if best is not None and abs(x - best) < 1e-9 else ' '}")
+-            print(f"{ds.replace('multifieldqa_en', 'mfqa'):<22}{p:>4}%" + "".join(o))
+-    n = min(len(t) for t in tong)
+-    if n:
+-        print(f"{'TB moi o':<27}" + "".join(f"{sum(t[:n]) / n:>12.2f} " for t in tong))
+-    print("(* = cao nhat dong; TB moi o chi tinh khi cot nao cung du)")
+-
+-
+-# ---------------- so voi Full KV ----------------
+-def _tim_full(root_full, ds):
+-    """Tim <ds>.jsonl dau tien trong thu muc Full KV (de quy)."""
+-    for dp, _, fs in os.walk(root_full):
+-        if f"{ds}.jsonl" in fs:
+-            return os.path.join(dp, f"{ds}.jsonl")
+-    return None
+-
+-
+-def _doc_pred(f):
+-    with open(f, encoding="utf-8") as fh:
+-        return [json.loads(l) for l in fh if l.strip()]
+-
+-
+-def _goc(ds):
+-    for d in ("_val", "_test"):
+-        if ds.endswith(d):
+-            return ds[: -len(d)]
+-    return ds
+-
+-
+-def _pred_sach(pred, goc):
+-    return pred.lstrip("\n").split("\n")[0] if goc in X.CAT_DONG_DAU else pred
+-
+-
+-def bang_fullkv(a, gammas, khoi, tieu_de):
+-    """(1) F1 voi dap an + ty le thu hep khoang cach toi Full KV;
+-       (2) DO GAN Full KV: F1 giua cau tra loi cua phuong phap va cau tra loi cua Full KV."""
+-    print(f"\n----- So voi Full KV ({tieu_de}) -----")
+-    print("  F1 dap an: Full / SQ(g=0) / g -> thu hep = (g - SQ) / (Full - SQ)")
+-    print("  Do gan Full KV = F1(cau tra loi, cau tra loi Full KV) x100, TB seed; hieu theo cap + 95% CI")
+-    print(f"  {'tap':<22}{'nen':>5}{'F1 Full':>9}{'F1 SQ':>8}" + "".join(f"{'F1 g=' + g:>9}{'thu hep':>9}" for g in gammas)
+-          + f"{'gan SQ':>9}" + "".join(f"{'gan g=' + g:>9}{'hieu [95% CI]':>22}" for g in gammas))
+-    o_gan = {g: [] for g in gammas}
+-    for ds in khoi:
+-        ff = _tim_full(a.full_kv, ds)
+-        if not ff:
+-            print(f"  {ds:<22}  (khong thay {ds}.jsonl trong {a.full_kv})")
+-            continue
+-        goc = _goc(ds)
+-        F = _doc_pred(ff)
+-        f1_full = sum(100 * X.qa_f1(_pred_sach(r["pred"], goc), r["answers"]) for r in F) / len(F)
+-        ref = [_pred_sach(r["pred"], goc) for r in F]
+-        for p in a.muc_nen:
+-            def gan_cau(g):
+-                tong = None
+-                for sd in a.seeds:
+-                    f = tim_file(a.root, a.model, a.pc, g, sd, a.layers if g != "0" else "", p, ds)
+-                    if not f:
+-                        return None
+-                    R = _doc_pred(f)
+-                    if len(R) != len(ref):
+-                        return None
+-                    v = [100 * X.qa_f1(_pred_sach(r["pred"], goc), [rf]) if rf.strip() else 0.0
+-                         for r, rf in zip(R, ref)]
+-                    tong = v if tong is None else [x + y for x, y in zip(tong, v)]
+-                return [x / len(a.seeds) for x in tong]
+-            g0 = gan_cau("0")
+-            f1_sq = f1_tb(a, "0", "", ds, p)
+-            if g0 is None or f1_sq is None:
+-                print(f"  {ds:<22}{p:>4}%  (thieu file)")
+-                continue
+-            dong = f"  {ds.replace('multifieldqa_en', 'mfqa'):<22}{p:>4}%{f1_full:>9.2f}{f1_sq:>8.2f}"
+-            gan_txt = f"{sum(g0) / len(g0):>9.2f}"
+-            for g in gammas:
+-                fg = f1_tb(a, g, a.layers, ds, p)
+-                gg = gan_cau(g)
+-                if fg is None or gg is None:
+-                    dong += f"{'--':>9}{'--':>9}"
+-                    gan_txt += f"{'--':>9}{'--':>22}"
+-                    continue
+-                khoang = f1_full - f1_sq
+-                th = 100 * (fg - f1_sq) / khoang if abs(khoang) > 1e-9 else float("nan")
+-                dong += f"{fg:>9.2f}{th:>8.0f}%"
+-                d = [y - x for x, y in zip(g0, gg)]
+-                o_gan[g].append(d)
+-                m, se, lo, hi, pv = bootstrap([d], B=a.B)
+-                gan_txt += f"{sum(gg) / len(gg):>9.2f}{f'{m:+.2f} [{lo:+.2f},{hi:+.2f}]':>22}"
+-            print(dong + gan_txt)
+-    for g in gammas:
+-        if o_gan[g]:
+-            m, se, lo, hi, pv = bootstrap(o_gan[g], B=a.B)
+-            print(f"  >>> Do gan Full KV, g={g} so voi SQ, TB moi o: {m:+.2f}  95% CI [{lo:+.2f}, {hi:+.2f}]  p={pv:.3f}"
+-                  f"  ({'GAN Full KV hon' if lo > 0 else 'XA Full KV hon' if hi < 0 else 'chua khac ro'})")
+-
+-
+-def bang(a, gammas, khoi, B):
+-    """Bang hieu F1 (cau hinh - g=0, theo cap cung seed): dong = (tap, muc nen), cot = gamma."""
+-    o = {}
+-    loi = {}
+-    for g in gammas:
+-        for ds in khoi:
+-            for p in a.muc_nen:
+-                d, e = hieu_theo_cau(a, g, a.layers, ds, p)
+-                if d is None:
+-                    loi.setdefault(g, []).append(e)
+-                else:
+-                    o[(g, ds, p)] = d
+-    print(f"{'tap':<22}{'nen':>5}" + "".join(f"{'g=' + g:>10}" for g in gammas))
+-    for ds in khoi:
+-        for p in a.muc_nen:
+-            cells = [o.get((g, ds, p)) for g in gammas]
+-            print(f"{ds.replace('multifieldqa_en', 'mfqa'):<22}{p:>4}%"
+-                  + "".join(f"{sum(c) / len(c):>+10.2f}" if c else f"{'--':>10}" for c in cells))
+-    kq = {}
+-    for g in gammas:
+-        if g in loi:
+-            continue
+-        cells = [o[(g, ds, p)] for ds in khoi for p in a.muc_nen]
+-        kq[g] = (*bootstrap(cells, B=B), cells)
+-    print(f"{'TB moi o':<27}" + "".join(f"{kq[g][0]:>+10.2f}" if g in kq else f"{'--':>10}" for g in gammas))
+-    print(f"{'SE':<27}" + "".join(f"{kq[g][1]:>10.2f}" if g in kq else f"{'--':>10}" for g in gammas))
+-    print(f"{'95% CI':<27}" + "".join(f"{f'[{kq[g][2]:+.1f},{kq[g][3]:+.1f}]':>14}" if g in kq else f"{'--':>10}" for g in gammas))
+-    for g, es in loi.items():
+-        print(f"  g={g} THIEU: " + "; ".join(es[:2]))
+-    return kq
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+-    ap.add_argument("--root", default=os.environ.get("ROOT", _ROOT))
+-    ap.add_argument("--model", default="LLaMA-2-7B-32K")
+-    ap.add_argument("--pc", type=int, default=5)
+-    ap.add_argument("--gammas", default="2 4 8")
+-    ap.add_argument("--layers", default="0-1", help="duoi _gl (vd 0-1); '' = boost moi layer")
+-    ap.add_argument("--muc_nen", default="70 80 90")
+-    ap.add_argument("--seeds", default="0 1 2")
+-    ap.add_argument("--B", type=int, default=10000, help="so lan bootstrap")
+-    ap.add_argument("--bao_cao_test", default=None, help="gamma da chon tren val -> bao cao test")
+-    ap.add_argument("--full_kv", default=os.environ.get("FULL_KV", ""),
+-                    help="thu muc ket qua Full KV (tim <tap>.jsonl de quy); trong = bo qua")
+-    a = ap.parse_args()
+-    a.root = os.path.abspath(a.root)
+-    if a.full_kv and not os.path.isabs(a.full_kv):
+-        a.full_kv = os.path.join(a.root, a.full_kv)
+-    a.muc_nen = [int(x) for x in a.muc_nen.split()]
+-    a.seeds = a.seeds.split()
+-    gammas = a.gammas.split()
+-    print(f"[moc] {MAU_MOC}   [cau hinh] {MAU_CH}")
+-    print(f"[root] {a.root}\n[layers] {a.layers or 'moi layer'}  [seeds] {a.seeds}  [muc nen] {a.muc_nen}")
+-    print("O = hieu F1 (x100) cua cau hinh tru moc gamma=0, cung seed, trung binh 3 seed. Duong = tot hon.")
+-
+-    if a.bao_cao_test is None:
+-        print("\n===== VAL (dung de CHON gamma) =====")
+-        bang_f1(a, gammas, VAL, "val")
+-        if a.full_kv:
+-            bang_fullkv(a, gammas, VAL, "val")
+-        print("\n----- Hieu F1 so voi g=0 (theo cap cung seed) -----")
+-        kq = bang(a, gammas, VAL, a.B)
+-        if not kq:
+-            sys.exit("!! Chua du du lieu val cho gamma nao.")
+-        tot = max(kq, key=lambda g: kq[g][0])
+-        nguong = kq[tot][0] - kq[tot][1]
+-        ung = [g for g in kq if kq[g][0] >= nguong]
+-        chon = min(ung, key=float)
+-        print(f"\nTot nhat: g={tot} (TB {kq[tot][0]:+.2f}, SE {kq[tot][1]:.2f}). "
+-              f"Quy tac 1-SE: cac g >= {nguong:+.2f}: {ung}")
+-        print(f">>> CHON g = {chon}   (95% CI hieu TB tren val: [{kq[chon][2]:+.2f}, {kq[chon][3]:+.2f}])")
+-        print(f">>> Buoc tiep: python3 kiem_tra_gamma_layer.py --bao_cao_test {chon}")
+-    else:
+-        g = a.bao_cao_test
+-        print(f"\n===== TEST (bao cao, g = {g} da chon tren val) =====")
+-        bang_f1(a, [g], TEST, "test")
+-        if a.full_kv:
+-            bang_fullkv(a, [g], TEST, "test")
+-        print("\n----- Hieu F1 so voi g=0 (theo cap cung seed) -----")
+-        o_ten, o_kq = [], []
+-        for ds in TEST:
+-            for p in a.muc_nen:
+-                d, e = hieu_theo_cau(a, g, a.layers, ds, p)
+-                if d is None:
+-                    print(f"  THIEU: {e}")
+-                    continue
+-                o_ten.append(f"{ds} {p}%")
+-                o_kq.append(bootstrap([d], B=a.B))
+-        if not o_kq:
+-            sys.exit("!! Chua du du lieu test.")
+-        padj = holm([r[4] for r in o_kq])
+-        print(f"  {'o':<28}{'hieu':>8}{'95% CI':>20}{'p':>8}{'p Holm':>9}")
+-        for t, r, pa in zip(o_ten, o_kq, padj):
+-            print(f"  {t:<28}{r[0]:>+8.2f}   [{r[2]:+6.2f}, {r[3]:+6.2f}]{r[4]:>8.3f}{pa:>9.3f}")
+-        cells = []
+-        for ds in TEST:
+-            for p in a.muc_nen:
+-                d, _ = hieu_theo_cau(a, g, a.layers, ds, p)
+-                if d is not None:
+-                    cells.append(d)
+-        m, se, lo, hi, pv = bootstrap(cells, B=a.B)
+-        print(f"\n  TB moi o: {m:+.2f}  95% CI [{lo:+.2f}, {hi:+.2f}]  p={pv:.3f}")
+-        print("  Cach doc: CI chua 0 -> chi ket luan 'khong lam giam' neu canh duoi CI gan 0 (vd > -1).")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/value_aware_squeezed_project/scripts/lay_tensor_buoc1.py b/value_aware_squeezed_project/scripts/lay_tensor_buoc1.py
+deleted file mode 100644
+index b545320..0000000
+--- a/value_aware_squeezed_project/scripts/lay_tensor_buoc1.py
++++ /dev/null
+@@ -1,200 +0,0 @@
+-"""
+-Lay tensor that cho Buoc 1 va ghi ket_qua_buoc1.jsonl (dung do_tuong_quan_boost.py).
+-
+-Dat file nay o thu muc SqueezedAttention-main/ (cung cho offline_clustering.py), chay tu do.
+-Quy trinh giong bai FJCAI:
+-  - nap model va cat prompt y het offline_clustering.py
+-  - buoc 0: forward toan bo prompt -> lay K, V tien to -> phan cum beta=0 (value_aware_kmeans,
+-    cung seed torch.manual_seed(seed*1000003 + dataidx) nhu offline_clustering.py)
+-  - sinh tham lam bang attention DAY DU; o moi buoc 1..steps, hook tung layer lay
+-    q cua token hien tai + toan bo K, V, roi goi phan_tich() cho moi muc ngan sach
+-  - chi do, KHONG anh huong qua trinh sinh
+-
+-Vi du (AWQ, 20 tai lieu val dau tien, seed 0, giu 30% va 10%):
+-  python lay_tensor_buoc1.py LLaMA-2-7B-32K --dataset qasper_val --limit 20 --seed 0 \
+-      --keep 0.3 0.1 --load_awq --awq_model_path <duong_dan_awq> --out ket_qua_buoc1.jsonl
+-"""
+-import argparse
+-import json
+-import os
+-import sys
+-import types
+-
+-import torch
+-
+-# ---- giong offline_clustering.py: custom transformers + bo qua model thieu cua autoawq ----
+-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "transformers", "src")))
+-
+-
+-class DummyRMSNorm:
+-    pass
+-
+-
+-class DummyModule(types.ModuleType):
+-    __file__ = "<dummy>"
+-    __loader__ = None
+-    __spec__ = None
+-
+-    def __getattr__(self, name):
+-        if name.startswith("__"):
+-            raise AttributeError(name)
+-        return DummyRMSNorm
+-
+-
+-for _m in ["gemma2", "phi3", "qwen3", "qwen2_moe", "mamba", "jamba"]:
+-    sys.modules[f"transformers.models.{_m}.modeling_{_m}"] = DummyModule(f"transformers.models.{_m}.modeling_{_m}")
+-    sys.modules[f"transformers.models.{_m}"] = DummyModule(f"transformers.models.{_m}")
+-
+-from transformers import AutoTokenizer, LlamaForCausalLM, LlamaConfig  # noqa: E402
+-
+-HERE = os.path.dirname(os.path.abspath(__file__))
+-for p in (os.path.join(HERE, "value_aware_squeezed_project"),
+-          os.path.join(HERE, "value_aware_squeezed_project", "scripts"),
+-          os.path.abspath(os.path.join(HERE, "..", "value_aware_squeezed_project")),
+-          os.path.abspath(os.path.join(HERE, "..", "value_aware_squeezed_project", "scripts"))):
+-    if os.path.isdir(p):
+-        sys.path.append(p)
+-
+-from utils.model_parse import parse_model, get_layers  # noqa: E402
+-from squeezedattention.utils import truncate_fn  # noqa: E402
+-from value_aware.clustering import run_value_aware_clustering  # noqa: E402
+-from do_tuong_quan_boost import BoGhi  # noqa: E402
+-
+-
+-def nap_model(args, DEV):
+-    model2path = json.load(open("LongBench/config/model2path.json"))
+-    model2maxlen = json.load(open("LongBench/config/model2maxlen.json"))
+-    model_path = model2path[args.model]
+-    tok = AutoTokenizer.from_pretrained(model_path, use_fast=False)
+-    if args.load_awq:
+-        cfg = LlamaConfig.from_pretrained(args.awq_model_path)
+-        orig = LlamaConfig.from_pretrained(model_path)
+-        if hasattr(orig, "rope_scaling"):
+-            cfg.rope_scaling = orig.rope_scaling
+-        if hasattr(orig, "max_position_embeddings"):
+-            cfg.max_position_embeddings = orig.max_position_embeddings
+-        cfg.return_qkv_states = True
+-        cfg._flash_attn_2_enabled = False
+-        cfg._attn_implementation = "sdpa"
+-        from transformers import AutoModelForCausalLM
+-        model = AutoModelForCausalLM.from_pretrained(
+-            args.awq_model_path, config=cfg, torch_dtype=torch.float16,
+-            device_map={"": DEV}, low_cpu_mem_usage=True)
+-    else:
+-        cfg = LlamaConfig.from_pretrained(model_path)
+-        cfg.return_qkv_states = True
+-        cfg._flash_attn_2_enabled = False
+-        cfg._attn_implementation = "sdpa"
+-        model = LlamaForCausalLM.from_pretrained(
+-            model_path, config=cfg, torch_dtype=torch.float16, device_map={"": DEV})
+-    model.eval()
+-    return model, tok, model2maxlen[args.model]
+-
+-
+-def nap_du_lieu(dataset):
+-    from datasets import load_dataset
+-    if dataset.endswith("_val"):
+-        f = os.path.join(HERE, "LongBench", "data_val", dataset + ".jsonl")
+-        return load_dataset("json", data_files=f, split="train")
+-    return load_dataset("THUDM/LongBench", dataset, split="test")
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("model")
+-    ap.add_argument("--dataset", required=True)
+-    ap.add_argument("--limit", type=int, default=20)
+-    ap.add_argument("--seed", type=int, default=0)
+-    ap.add_argument("--keep", type=float, nargs="+", default=[0.3, 0.2, 0.1],
+-                    help="ty le giu (1-p): 0.3 0.2 0.1 = p 70/80/90%%")
+-    ap.add_argument("--steps", type=int, default=8, help="so buoc giai ma duoc do (sau token dau)")
+-    ap.add_argument("--percent_clusters", type=float, default=5)
+-    ap.add_argument("--observation_window", type=int, default=100)
+-    ap.add_argument("--layers", type=str, default="all", help="'all' hoac vd '0,1,2,15,31'")
+-    ap.add_argument("--device", type=int, default=0)
+-    ap.add_argument("--load_awq", action="store_true")
+-    ap.add_argument("--awq_model_path", type=str, default=None)
+-    ap.add_argument("--out", type=str, default="ket_qua_buoc1.jsonl")
+-    args = ap.parse_args()
+-
+-    DEV = torch.device(f"cuda:{args.device}")
+-    model, tok, max_length = nap_model(args, DEV)
+-    layers = get_layers(model, parse_model(model))
+-    chon_layer = set(range(len(layers))) if args.layers == "all" else {int(x) for x in args.layers.split(",")}
+-
+-    ds_name = args.dataset
+-    base = ds_name[:-4] if ds_name.endswith("_val") else ds_name
+-    d2p = json.load(open("LongBench/config/dataset2prompt.json"))
+-    fmt = d2p[ds_name] if ds_name in d2p else d2p[base]
+-    fmt_only = d2p[ds_name + "_prompt"] if ds_name + "_prompt" in d2p else d2p[base + "_prompt"]
+-    data = nap_du_lieu(ds_name)
+-    obs = args.observation_window
+-    ghi = BoGhi(args.out)
+-
+-    # trang thai dung chung cho hook
+-    st = {"pha": None, "K": {}, "V": {}, "labels": None, "nvar": None, "vvar": None,
+-          "sp": 0, "doc": 0, "buoc": 0}
+-
+-    def tao_hook(li):
+-        def hook(module, inp, out):
+-            _, qkv, _ = out
+-            if qkv is None:
+-                return
+-            q, k, v = qkv                                      # (1, H, L, D), sau RoPE
+-            if st["pha"] == "phan_cum":
+-                st["K"][li] = k[:, :, :st["sp"]].detach()
+-                st["V"][li] = v[:, :, :st["sp"]].detach()
+-            elif st["pha"] == "do" and li in chon_layer:
+-                n_cum = st["sp"] - obs
+-                for kr in args.keep:
+-                    ghi.them(
+-                        meta=dict(tap=ds_name, p=round(1 - kr, 2), layer=li, buoc=st["buoc"],
+-                                  tai_lieu=st["doc"], seed=args.seed),
+-                        q=q[0, :, -1], K=k[0, :, :n_cum], V=v[0, :, :n_cum],
+-                        labels=st["labels"][li].squeeze(0),
+-                        nvar=st["nvar"][li].squeeze(0), vvar=st["vvar"][li].squeeze(0),
+-                        keep_ratio=kr, obs_len=obs,
+-                        K_luon=k[0, :, n_cum:], V_luon=v[0, :, n_cum:])
+-        return hook
+-
+-    for i, lyr in enumerate(layers):
+-        lyr.self_attn.register_forward_hook(tao_hook(i))
+-
+-    for di, d in enumerate(data):
+-        if args.limit > 0 and di >= args.limit:
+-            break
+-        prompt, sp_len = truncate_fn(fmt.format(**d), fmt_only.format(**d), tok, max_length, ds_name, DEV)
+-        ids = tok(prompt, truncation=False, return_tensors="pt").input_ids.to(DEV)
+-        st.update(sp=sp_len, doc=di, K={}, V={})
+-        print(f"[doc {di}] len={ids.shape[1]} prefix={sp_len}", flush=True)
+-
+-        # buoc 0: forward day du, lay K/V tien to, phan cum beta = 0
+-        with torch.no_grad():
+-            st["pha"] = "phan_cum"
+-            logits = model(ids, use_cache=False).logits
+-        n_clusters = max(int(args.percent_clusters / 100.0 * (sp_len - obs)), 1)
+-        torch.manual_seed(args.seed * 1000003 + di)            # giong offline_clustering.py
+-        L = len(layers)
+-        _, _, lbl, vvar, nvar = run_value_aware_clustering(
+-            [st["K"][i] for i in range(L)], [st["V"][i] for i in range(L)],
+-            num_clusters=n_clusters, observation_window=obs, alpha=1.0, beta=0.0, device=DEV)
+-        st.update(labels=lbl, vvar=vvar, nvar=nvar, K={}, V={})
+-        torch.cuda.empty_cache()
+-
+-        # sinh tham lam bang attention day du, do o moi buoc 1..steps
+-        nxt = logits[0, -1].argmax().view(1, 1)
+-        for t in range(1, args.steps + 1):
+-            ids = torch.cat([ids, nxt], dim=1)
+-            st.update(pha="do", buoc=t)
+-            with torch.no_grad():
+-                logits = model(ids, use_cache=False).logits
+-            nxt = logits[0, -1].argmax().view(1, 1)
+-            del logits
+-            torch.cuda.empty_cache()
+-        st["pha"] = None
+-    ghi.dong()
+-    print(f"Xong. Tong hop: python value_aware_squeezed_project/scripts/do_tuong_quan_boost.py tong_hop {args.out}")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/value_aware_squeezed_project/scripts/so_voi_fullkv.py b/value_aware_squeezed_project/scripts/so_voi_fullkv.py
+deleted file mode 100644
+index 2c88ace..0000000
+--- a/value_aware_squeezed_project/scripts/so_voi_fullkv.py
++++ /dev/null
+@@ -1,171 +0,0 @@
+-"""so_voi_fullkv.py — dat gamma canh Full KV (CPU, dung lai file du doan da co).
+-
+-Xuat 1 file markdown gom 3 phan:
+-  1. Bang chinh (F1 chuan LongBench, KHONG cat): Full KV | SQ (g=0) | gamma,
+-     khoang cach toi Full KV va ty le giu lai (% F1 cua Full KV). TB qua cac seed.
+-  2. Do giong Full KV: F1 giua cau tra loi cua phuong phap va cau tra loi cua Full KV,
+-     ca hai cat phan bia (bo_bia). So ghep cap gamma vs SQ, CI 95% bootstrap theo cau.
+-  3. Danh sach cau tao ra muc tang 'bo_bia' (gamma - SQ, TB qua seed): N cau duong nhat
+-     va N cau am nhat, kem dap an, Full KV, SQ, gamma (seed dau tien) da cat.
+-
+-Chay (tren server, cung thu muc voi xuat_ket_qua.py va cham_lai_cat_cau.py):
+-  python3 so_voi_fullkv.py --root $ROOT --tap test
+-  python3 so_voi_fullkv.py --root $ROOT --tap val
+-"""
+-import argparse
+-import os
+-import random
+-import sys
+-
+-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-from xuat_ket_qua import qa_f1                          # ham cham cua du an
+-from cham_lai_cat_cau import TAP, MAU_GAMMA, cat, doc, tim_moc, boot
+-
+-
+-def f1_cap(a, b):
+-    """F1 giua hai cau tra loi (b dong vai dap an). Ca hai rong -> 100."""
+-    if not a.split() and not b.split():
+-        return 100.0
+-    return 100 * qa_f1(a, [b])
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("--root", default=os.environ.get("ROOT", "../../SqueezedAttention-main/LongBench"))
+-    ap.add_argument("--tap", default="test", choices=["test", "val"])
+-    ap.add_argument("--gamma", default="4")
+-    ap.add_argument("--seeds", default="0 1 2")
+-    ap.add_argument("--muc_nen", default="0.7 0.8 0.9")
+-    ap.add_argument("--model", default="LLaMA-2-7B-32K")
+-    ap.add_argument("--pc", default="5")
+-    ap.add_argument("--mau_moc", default="")
+-    ap.add_argument("--full", default="pred_baseline/{model}_baseline")
+-    ap.add_argument("--mau_gamma", default=MAU_GAMMA,
+-                    help="thu muc phuong phap can so, vd pred_E1_b0_g{g}_s{s}-vk_bgt_gl0-1")
+-    ap.add_argument("--ten", default="", help="nhan in trong bang thay cho 'γ=<g>'")
+-    ap.add_argument("--n_cau", type=int, default=20)
+-    ap.add_argument("--out", default="ket_qua_gamma/so_voi_fullkv_{tap}_g{g}{ten}.md")
+-    a = ap.parse_args()
+-    rng = random.Random(0)
+-    seeds, mucs, g = a.seeds.split(), a.muc_nen.split(), a.gamma
+-    L = []
+-    w = lambda s="": (print(s), L.append(s))
+-
+-    moc = {s: tim_moc(a.root, s, a) for s in seeds}
+-    full_dir = os.path.join(a.root, a.full.format(model=a.model))
+-    w(f"# So với Full KV — tập {a.tap}, γ = {g}, seed {' '.join(seeds)}\n")
+-    w(f"- Full KV: `{full_dir}`")
+-    for s in seeds:
+-        w(f"- SQ (γ=0) seed {s}: `{moc[s]}`")
+-    w(f"- γ={g}: `{os.path.join(a.root, a.mau_gamma.format(g=g, s='<seed>'))}`\n")
+-    if None in moc.values():
+-        sys.exit("!! khong tim thay thu muc SQ; dat --mau_moc")
+-
+-    bang, giong, cau = [], [], []
+-    tong_giong = []
+-    for ds in TAP[a.tap]:
+-        ff = os.path.join(full_dir, f"{ds}.jsonl")
+-        if not os.path.exists(ff):
+-            w(f"!! thieu Full KV: `{ff}` -> bo qua {ds}"); continue
+-        F = doc(ff)
+-        f_full = sum(qa_f1(x["pred"], x["answers"]) for x in F) / len(F) * 100
+-        for muc in mucs:
+-            sub = f"{a.model}_PC{a.pc}_PERC{muc}/{ds}.jsonl"
+-            fsq, fg, h_bb, h_gi, mau = [], [], None, None, None
+-            for s in seeds:
+-                pm = os.path.join(moc[s], sub)
+-                pg = os.path.join(a.root, a.mau_gamma.format(g=g, s=s), sub)
+-                if not (os.path.exists(pm) and os.path.exists(pg)):
+-                    w(f"!! thieu file seed {s}: {pm} | {pg}"); h_bb = None; break
+-                M, G = doc(pm), doc(pg)
+-                if not (len(M) == len(G) == len(F)) or any(
+-                        x["answers"] != y["answers"] or x["answers"] != z["answers"]
+-                        for x, y, z in zip(M, G, F)):
+-                    sys.exit(f"!! Full KV / SQ / gamma khong cung thu tu cau: {ds} {muc} seed {s}")
+-                fsq.append(sum(qa_f1(x["pred"], x["answers"]) for x in M) / len(M) * 100)
+-                fg.append(sum(qa_f1(y["pred"], y["answers"]) for y in G) / len(G) * 100)
+-                bb = [100 * (qa_f1(cat(y["pred"], "bo_bia"), y["answers"])
+-                             - qa_f1(cat(x["pred"], "bo_bia"), x["answers"])) for x, y in zip(M, G)]
+-                gi = [f1_cap(cat(y["pred"], "bo_bia"), cat(z["pred"], "bo_bia"))
+-                      - f1_cap(cat(x["pred"], "bo_bia"), cat(z["pred"], "bo_bia"))
+-                      for x, y, z in zip(M, G, F)]
+-                gs = [f1_cap(cat(x["pred"], "bo_bia"), cat(z["pred"], "bo_bia")) for x, z in zip(M, F)]
+-                gg = [f1_cap(cat(y["pred"], "bo_bia"), cat(z["pred"], "bo_bia")) for y, z in zip(G, F)]
+-                if h_bb is None:
+-                    h_bb, h_gi, mau, gsq, ggm = bb, gi, (M, G), gs, gg
+-                else:
+-                    h_bb = [u + v for u, v in zip(h_bb, bb)]
+-                    h_gi = [u + v for u, v in zip(h_gi, gi)]
+-                    gsq = [u + v for u, v in zip(gsq, gs)]
+-                    ggm = [u + v for u, v in zip(ggm, gg)]
+-            if h_bb is None:
+-                continue
+-            k = len(seeds)
+-            h_bb = [v / k for v in h_bb]; h_gi = [v / k for v in h_gi]
+-            sq, gm = sum(fsq) / k, sum(fg) / k
+-            bang.append((ds, muc, f_full, sq, gm))
+-            m, lo, hi = boot(h_gi, rng=rng)
+-            giong.append((ds, muc, sum(gsq) / k / len(gsq), sum(ggm) / k / len(ggm), m, lo, hi))
+-            tong_giong.append(h_gi)
+-            for i, d in enumerate(h_bb):
+-                cau.append((d, ds, muc, i, F[i], mau[0][i], mau[1][i]))
+-
+-    # ---- 1. bang chinh
+-    w("## 1. F1 chuẩn LongBench (không cắt), TB các seed\n")
+-    w(f"| Tập | Nén | Full KV | SQ | γ={g} | SQ − Full | γ − Full | SQ giữ | γ giữ |")
+-    w("|---|---|---|---|---|---|---|---|---|")
+-    for ds, muc, f, sq, gm in bang:
+-        w(f"| {ds} | {int(float(muc)*100)}% | {f:.2f} | {sq:.2f} | {gm:.2f} | {sq-f:+.2f} | {gm-f:+.2f} "
+-          f"| {100*sq/f:.0f}% | {100*gm/f:.0f}% |")
+-    if bang:
+-        n = len(bang)
+-        F_, S_, G_ = (sum(r[j] for r in bang) / n for j in (2, 3, 4))
+-        w(f"| **TB {n} ô** | | {F_:.2f} | {S_:.2f} | {G_:.2f} | {S_-F_:+.2f} | {G_-F_:+.2f} "
+-          f"| {100*S_/F_:.0f}% | {100*G_/F_:.0f}% |")
+-
+-    # ---- 2. do giong Full KV
+-    w("\n## 2. Độ giống Full KV (F1 với câu trả lời Full KV, cả hai cắt `bo_bia`)\n")
+-    w(f"| Tập | Nén | SQ giống Full | γ={g} giống Full | Δ (γ − SQ) | CI 95% |")
+-    w("|---|---|---|---|---|---|")
+-    for ds, muc, s1, s2, m, lo, hi in giong:
+-        w(f"| {ds} | {int(float(muc)*100)}% | {s1:.1f} | {s2:.1f} | {m:+.2f} | [{lo:+.2f}; {hi:+.2f}] |")
+-    if tong_giong:
+-        o = tong_giong
+-        m = sum(sum(x) / len(x) for x in o) / len(o)
+-        bs = sorted(sum(sum(rng.choice(x) for _ in x) / len(x) for x in o) / len(o) for _ in range(2000))
+-        w(f"| **TB {len(o)} ô** | | | | **{m:+.2f}** | [{bs[50]:+.2f}; {bs[1949]:+.2f}] |")
+-    w("\nDương = câu trả lời của γ giống câu trả lời của Full KV hơn SQ.")
+-
+-    # ---- 3. cau tao ra muc tang bo_bia
+-    cau.sort(key=lambda r: r[0], reverse=True)
+-    sd = seeds[0]
+-
+-    def in_cau(r):
+-        d, ds, muc, i, z, x, y = r
+-        sc = lambda e: qa_f1(cat(e["pred"], "bo_bia"), e["answers"]) * 100
+-        rut = lambda t: (t[:220] + " …") if len(t) > 220 else t
+-        w(f"### {ds} {int(float(muc)*100)}% — câu #{i} — Δ bo_bia TB {len(seeds)} seed: {d:+.1f}")
+-        w(f"- **Đáp án:** {rut(' | '.join(z['answers']))}")
+-        w(f"- **Full KV** ({sc(z):.0f}): {rut(cat(z['pred'], 'bo_bia'))}")
+-        w(f"- **SQ, seed {sd}** ({sc(x):.0f}): {rut(cat(x['pred'], 'bo_bia'))}")
+-        w(f"- **γ={g}, seed {sd}** ({sc(y):.0f}): {rut(cat(y['pred'], 'bo_bia'))}\n")
+-
+-    duong = sum(1 for r in cau if r[0] > 0); am = sum(1 for r in cau if r[0] < 0)
+-    w(f"\n## 3. Các câu tạo ra mức chênh `bo_bia` (γ − SQ)\n")
+-    w(f"Tổng {len(cau)} câu-ô: {duong} câu γ tốt hơn, {am} câu γ kém hơn, "
+-      f"{len(cau)-duong-am} câu bằng nhau. Câu trả lời in ra là seed {sd} (đã cắt); Δ là TB các seed.\n")
+-    w(f"### γ tốt hơn nhiều nhất ({a.n_cau} câu)\n")
+-    for r in cau[: a.n_cau]:
+-        in_cau(r)
+-    w(f"### γ kém hơn nhiều nhất ({a.n_cau // 2} câu)\n")
+-    for r in cau[::-1][: a.n_cau // 2]:
+-        in_cau(r)
+-
+-    f = a.out.format(tap=a.tap, g=g, ten=('_' + a.ten) if a.ten else '')
+-    os.makedirs(os.path.dirname(f) or ".", exist_ok=True)
+-    open(f, "w", encoding="utf-8").write("\n".join(L) + "\n")
+-    print(f"\n-> {f}")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/value_aware_squeezed_project/scripts/thong_ke.py b/value_aware_squeezed_project/scripts/thong_ke.py
+new file mode 100644
+index 0000000..7bca645
+--- /dev/null
++++ b/value_aware_squeezed_project/scripts/thong_ke.py
+@@ -0,0 +1,76 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""
++thong_ke.py - ham dung chung cho bang_chinh.py va bang_iso_budget.py.
++
++  diem_tung_cau(path, ds, root) -> diem QA F1 (x100) cua tung cau, theo thu tu trong file
++  bootstrap(cells, B, seed)     -> paired bootstrap phan tang theo o (mean, se, lo, hi, p)
++  boot_gop(vals, B, seed)       -> bootstrap tren mot danh sach gia tri theo cau (mean, lo, hi)
++  holm(ps)                      -> p-value hieu chinh Holm
++"""
++import json
++import os
++import random
++import sys
++
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import xuat_ket_qua as X  # noqa: E402
++
++ROOT_MAC_DINH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
++                             "../../SqueezedAttention-main/LongBench")
++
++
++def diem_tung_cau(path, ds, root):
++    goc = ds
++    for d in ("_val", "_test"):
++        if goc.endswith(d):
++            goc = goc[: -len(d)]
++    fn = None if goc in X.QA else X._metric_longbench(root, goc)
++    out = []
++    with open(path, encoding="utf-8") as f:
++        for line in f:
++            if not line.strip():
++                continue
++            r = json.loads(line)
++            pred = r["pred"]
++            if goc in X.CAT_DONG_DAU:
++                pred = pred.lstrip("\n").split("\n")[0]
++            if goc in X.QA:
++                out.append(100.0 * X.qa_f1(pred, r["answers"]))
++            else:
++                out.append(100.0 * max(fn(pred, gt, all_classes=r.get("all_classes")) for gt in r["answers"]))
++    return out
++
++
++def bootstrap(cells, B=10000, seed=0):
++    rng = random.Random(seed)
++    m = sum(sum(c) / len(c) for c in cells) / len(cells)
++    bs = []
++    for _ in range(B):
++        t = 0.0
++        for c in cells:
++            n = len(c)
++            t += sum(c[rng.randrange(n)] for _ in range(n)) / n
++        bs.append(t / len(cells))
++    bs.sort()
++    se = (sum((x - m) ** 2 for x in bs) / (B - 1)) ** 0.5
++    lo, hi = bs[int(0.025 * B)], bs[int(0.975 * B) - 1]
++    p = 2 * min(sum(x <= 0 for x in bs), sum(x >= 0 for x in bs)) / B
++    return m, se, lo, hi, min(p, 1.0)
++
++
++def boot_gop(vals, B=10000, seed=0):
++    rng = random.Random(seed)
++    n = len(vals)
++    m = sum(vals) / n
++    bs = sorted(sum(vals[rng.randrange(n)] for _ in range(n)) / n for _ in range(B))
++    return m, bs[int(0.025 * B)], bs[int(0.975 * B) - 1]
++
++
++def holm(ps):
++    order = sorted(range(len(ps)), key=lambda i: ps[i])
++    adj, run = [0.0] * len(ps), 0.0
++    for k, i in enumerate(order):
++        run = max(run, min(1.0, (len(ps) - k) * ps[i]))
++        adj[i] = run
++    return adj
+diff --git a/value_aware_squeezed_project/scripts/ve_hinh_longbench.py b/value_aware_squeezed_project/scripts/ve_hinh_longbench.py
+deleted file mode 100644
+index dea0dc6..0000000
+--- a/value_aware_squeezed_project/scripts/ve_hinh_longbench.py
++++ /dev/null
+@@ -1,142 +0,0 @@
+-#!/usr/bin/env python3
+-# -*- coding: utf-8 -*-
+-"""
+-ve_hinh_longbench.py - Ve ket qua LongBench cua boost theo layer (beta = 0, luat budget).
+-
+-  fig_val_sweep.pdf   VAL : hieu F1 so voi gamma = 0 theo gamma (cung seed, TB seed), 95% CI
+-  fig_test.pdf        TEST: hieu F1 cua gamma da chon theo tung tap x muc nen, 95% CI
+-
+-Dat CUNG thu muc voi kiem_tra_gamma_layer.py va xuat_ket_qua.py.
+-  python3 ve_hinh_longbench.py                      # chi hinh val
+-  python3 ve_hinh_longbench.py --test 4             # them hinh test cho gamma = 4
+-  --gammas "2 4 8" --layers 0-1 --muc_nen "70 80 90" --seeds "0 1 2" --lang vi|en --out figs
+-"""
+-import argparse
+-import os
+-import sys
+-
+-import matplotlib
+-
+-matplotlib.use("Agg")
+-import matplotlib.pyplot as plt  # noqa: E402
+-
+-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-import kiem_tra_gamma_layer as K  # noqa: E402
+-
+-C = ["#2a78d6", "#eb6834", "#1baf7a"]
+-XAM, CHU, CHU2, LUOI = "#8a8985", "#0b0b0b", "#52514e", "#e4e3df"
+-TEN = {"qasper_val": "Qasper", "narrativeqa_val": "NarrativeQA", "multifieldqa_en_val": "MFQA-en",
+-       "qasper": "Qasper", "narrativeqa": "NarrativeQA", "multifieldqa_en_test": "MFQA-en"}
+-T = {"en": dict(keep="compression {p}%", dy="ΔF1 vs. γ = 0 (points)", g="γ (layers 0–1 only)",
+-                test="Test: γ = {g}, layers 0–1 only", mean="mean"),
+-     "vi": dict(keep="nén {p}%", dy="ΔF1 so với γ = 0 (điểm)", g="γ (chỉ layer 0–1)",
+-                test="Test: γ = {g}, chỉ layer 0–1", mean="TB")}
+-
+-
+-def truc(ax):
+-    for s in ("top", "right"):
+-        ax.spines[s].set_visible(False)
+-    for s in ("left", "bottom"):
+-        ax.spines[s].set_color(XAM)
+-        ax.spines[s].set_linewidth(0.8)
+-    ax.tick_params(colors=CHU2, labelsize=8, width=0.8, color=XAM)
+-    ax.grid(axis="y", color=LUOI, linewidth=0.6)
+-    ax.set_axisbelow(True)
+-    ax.axhline(0, color=XAM, linewidth=0.8)
+-
+-
+-def o(a, g, ds, p):
+-    d, e = K.hieu_theo_cau(a, g, a.layers, ds, p)
+-    if d is None:
+-        print("  bo qua:", e)
+-        return None
+-    m, se, lo, hi, pv = K.bootstrap([d], B=a.B)
+-    return m, lo, hi
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("--root", default=os.environ.get("ROOT", K._ROOT))
+-    ap.add_argument("--model", default="LLaMA-2-7B-32K")
+-    ap.add_argument("--pc", type=int, default=5)
+-    ap.add_argument("--gammas", default="2 4 8")
+-    ap.add_argument("--layers", default="0-1")
+-    ap.add_argument("--muc_nen", default="70 80 90")
+-    ap.add_argument("--seeds", default="0 1 2")
+-    ap.add_argument("--B", type=int, default=2000)
+-    ap.add_argument("--test", default=None)
+-    ap.add_argument("--chi_test", action="store_true", help="khong ve lai hinh val (de khong ghi de)")
+-    ap.add_argument("--lang", default="vi")
+-    ap.add_argument("--out", default="figs")
+-    a = ap.parse_args()
+-    a.root = os.path.abspath(a.root)
+-    a.muc_nen = [int(x) for x in a.muc_nen.split()]
+-    a.seeds = a.seeds.split()
+-    L = T[a.lang]
+-    os.makedirs(a.out, exist_ok=True)
+-    plt.rcParams.update({"font.size": 8, "font.family": "DejaVu Sans", "axes.titlesize": 9})
+-    gammas = a.gammas.split()
+-
+-    # ---------- VAL ----------
+-    if a.chi_test:
+-        pass
+-    else:
+-        ve_val(a, L, gammas)
+-    ve_test(a, L)
+-
+-
+-def ve_val(a, L, gammas):
+-    fig, axs = plt.subplots(1, len(a.muc_nen), figsize=(7.0, 2.4), sharey=True)
+-    axs = axs if len(a.muc_nen) > 1 else [axs]
+-    for ax, p in zip(axs, a.muc_nen):
+-        for j, ds in enumerate(K.VAL):
+-            xs, ys, lo, hi = [0.0], [0.0], [0.0], [0.0]
+-            for g in gammas:
+-                r = o(a, g, ds, p)
+-                if r:
+-                    xs.append(float(g)); ys.append(r[0]); lo.append(r[0] - r[1]); hi.append(r[2] - r[0])
+-            if len(xs) > 1:
+-                off = (j - 1) * 0.06 * max(float(g) for g in gammas)
+-                ax.errorbar([x + off for x in xs], ys, yerr=[lo, hi], color=C[j], linewidth=2, marker="o",
+-                            markersize=4, capsize=2, elinewidth=0.8, label=TEN[ds])
+-        ax.set_title(L["keep"].format(p=p), color=CHU)
+-        ax.set_xticks([0.0] + [float(g) for g in gammas])
+-        ax.set_xticklabels(["0"] + gammas)
+-        ax.set_xlabel(L["g"], color=CHU2)
+-        truc(ax)
+-    axs[0].set_ylabel(L["dy"], color=CHU2)
+-    axs[0].legend(frameon=False, fontsize=7, loc="best")
+-    fig.tight_layout()
+-    for ext in ("pdf", "png"):
+-        fig.savefig(os.path.join(a.out, f"fig_val_sweep.{ext}"), dpi=200)
+-    plt.close(fig)
+-    print(f"Da ghi {a.out}/fig_val_sweep.pdf")
+-
+-
+-def ve_test(a, L):
+-    if a.test:
+-        fig, ax = plt.subplots(figsize=(7.0, 2.4))
+-        w = 0.8 / len(a.muc_nen)
+-        for j, p in enumerate(a.muc_nen):
+-            for i, ds in enumerate(K.TEST):
+-                r = o(a, a.test, ds, p)
+-                if not r:
+-                    continue
+-                x = i + (j - (len(a.muc_nen) - 1) / 2) * (w + 0.01)
+-                ax.bar(x, r[0], w, color=C[j % 3], label=L["keep"].format(p=p) if i == 0 else None)
+-                ax.errorbar(x, r[0], yerr=[[r[0] - r[1]], [r[2] - r[0]]], color=CHU2, capsize=2, linewidth=0.8)
+-        ax.set_xticks(range(len(K.TEST)))
+-        ax.set_xticklabels([TEN[d] for d in K.TEST])
+-        ax.set_ylabel(L["dy"], color=CHU2)
+-        ax.set_title(L["test"].format(g=a.test), color=CHU)
+-        ax.legend(frameon=False, fontsize=7, loc="best")
+-        truc(ax)
+-        fig.tight_layout()
+-        for ext in ("pdf", "png"):
+-            fig.savefig(os.path.join(a.out, f"fig_test.{ext}"), dpi=200)
+-        plt.close(fig)
+-        print(f"Da ghi {a.out}/fig_test.pdf")
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/value_aware_squeezed_project/scripts/ve_hinh_vong2.py b/value_aware_squeezed_project/scripts/ve_hinh_vong2.py
+deleted file mode 100644
+index fe67274..0000000
+--- a/value_aware_squeezed_project/scripts/ve_hinh_vong2.py
++++ /dev/null
+@@ -1,186 +0,0 @@
+-#!/usr/bin/env python3
+-# -*- coding: utf-8 -*-
+-"""
+-ve_hinh_vong2.py - Ve 3 hinh co che tu ket_qua_vong2.jsonl (khong can torch).
+-
+-  fig_layer_delta_e.pdf   Sai so dau ra tuong doi theo tung layer (boost moi layer), 2 muc ngan sach
+-  fig_gating.pdf          Boost moi layer vs chi layer 0-1, theo gamma, kem moc dense L0-1 cung ngan sach
+-  fig_mechanism.pdf       Tuong quan: sigma_V voi 2 thanh phan chi phi cat, va voi khoang cach Jensen
+-
+-python3 ve_hinh_vong2.py ket_qua_vong2.jsonl --out figs/ [--chuan mm] [--lang en|vi]
+-"""
+-import argparse
+-import json
+-import os
+-from collections import defaultdict
+-
+-import matplotlib
+-
+-matplotlib.use("Agg")
+-import matplotlib.pyplot as plt  # noqa: E402
+-
+-# bang mau tham chieu (light): xanh, cam, aqua; xam trung tinh cho moc
+-C1, C2, C3 = "#2a78d6", "#eb6834", "#1baf7a"
+-XAM, CHU, CHU2, LUOI = "#8a8985", "#0b0b0b", "#52514e", "#e4e3df"
+-
+-T = {
+-    "en": dict(layer="Layer", rel="Relative change in output error (%)", keep="keep {k}% of tokens",
+-               allL="boost all layers", gl="boost layers 0–1 only", dense="dense layers 0–1 (same total budget)",
+-               gamma="γ", avg="Δ output error (% of SQ)\nmean over 32 layers",
+-               mech_y="Spearman\n(boundary clusters)",
+-               m1="σ_V vs. SQ mass\nunderestimation", m2="σ_V vs. value part\nof pruning cost",
+-               m3="Jensen gap vs. SQ mass\nunderestimation", m4="σ_V vs. mass underest.\n| Jensen gap",
+-               g01="layers 0–1", g2="layers 2–31", better="↓ better"),
+-    "vi": dict(layer="Layer", rel="Thay đổi sai số đầu ra tương đối (%)", keep="giữ {k}% token",
+-               allL="boost mọi layer", gl="chỉ boost layer 0–1", dense="đọc toàn bộ layer 0–1 (cùng ngân sách)",
+-               gamma="γ", avg="Δ sai số đầu ra (% so với SQ)\nTB 32 layer",
+-               mech_y="Spearman\n(cụm ranh giới)",
+-               m1="σ_V ~ phần SQ\nchấm thiếu khối lượng", m2="σ_V ~ phần Value\ncủa chi phí cắt",
+-               m3="Jensen ~ phần SQ\nchấm thiếu khối lượng", m4="σ_V ~ chấm thiếu\n| Jensen",
+-               g01="layer 0–1", g2="layer 2–31", better="↓ tốt hơn"),
+-}
+-
+-
+-def kieu_truc(ax):
+-    for s in ("top", "right"):
+-        ax.spines[s].set_visible(False)
+-    for s in ("left", "bottom"):
+-        ax.spines[s].set_color(XAM)
+-        ax.spines[s].set_linewidth(0.8)
+-    ax.tick_params(colors=CHU2, labelsize=8, width=0.8, color=XAM)
+-    ax.grid(axis="y", color=LUOI, linewidth=0.6)
+-    ax.set_axisbelow(True)
+-
+-
+-def doc(path):
+-    chinh, goc = [], []
+-    for l in open(path, encoding="utf-8"):
+-        if l.strip():
+-            r = json.loads(l)
+-            (chinh if "A" in r else goc).append(r)
+-    return chinh, goc
+-
+-
+-def tb(xs):
+-    xs = [x for x in xs if x is not None and x == x]
+-    return sum(xs) / len(xs) if xs else float("nan")
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("jsonl")
+-    ap.add_argument("--out", default="figs")
+-    ap.add_argument("--chuan", default="mm", help="mm | rank | lr")
+-    ap.add_argument("--gamma_layer", default="4", help="gamma cho hinh theo layer")
+-    ap.add_argument("--lang", default="en")
+-    a = ap.parse_args()
+-    L = T[a.lang]
+-    os.makedirs(a.out, exist_ok=True)
+-    plt.rcParams.update({"font.size": 8, "font.family": "DejaVu Sans", "axes.titlesize": 9})
+-    chinh, goc = doc(a.jsonl)
+-    nl = 1 + max(r["meta"]["layer"] for r in chinh)
+-    keeps = sorted({r["meta"]["keep"] for r in chinh}, reverse=True)
+-    gammas = ["1", "2", "4", "8"]
+-
+-    # ---------- Hinh 1: theo layer ----------
+-    fig, axs = plt.subplots(1, len(keeps), figsize=(7.0, 2.4), sharey=False)
+-    for ax, k in zip(axs, keeps):
+-        R = [r for r in chinh if r["meta"]["keep"] == k]
+-        e0 = defaultdict(list)
+-        de = defaultdict(lambda: defaultdict(list))
+-        for r in R:
+-            e0[r["meta"]["layer"]].append(r["C"]["e0"])
+-            for g in ("1", a.gamma_layer):
+-                de[g][r["meta"]["layer"]].append(r["C"][f"{a.chuan}_g={g}"]["de"])
+-        xs = list(range(nl))
+-        for g, c in (("1", C1), (a.gamma_layer, C2)):
+-            ys = [100 * tb(de[g][i]) / 1e3 / tb(e0[i]) for i in xs]
+-            ax.plot(xs, ys, color=c, linewidth=2, marker="o", markersize=3, label=f"γ = {g}")
+-        ax.axhline(0, color=XAM, linewidth=0.8)
+-        ax.axvspan(-0.5, 1.5, color=C3, alpha=0.10, linewidth=0)
+-        ax.set_title(L["keep"].format(k=int(round(100 * k))), color=CHU)
+-        ax.set_xlabel(L["layer"], color=CHU2)
+-        ax.set_xticks([0, 4, 8, 12, 16, 20, 24, 28, 31])
+-        kieu_truc(ax)
+-    axs[0].set_ylabel(L["rel"], color=CHU2)
+-    axs[0].legend(frameon=False, fontsize=7, loc="lower right")
+-    fig.tight_layout()
+-    for ext in ("pdf", "png"):
+-        fig.savefig(os.path.join(a.out, f"fig_layer_delta_e.{ext}"), dpi=200)
+-    plt.close(fig)
+-
+-    # ---------- Hinh 2: gate ----------
+-    fig, axs = plt.subplots(1, len(keeps), figsize=(7.0, 2.4))
+-    for ax, k in zip(axs, keeps):
+-        R = [r for r in chinh if r["meta"]["keep"] == k]
+-        e_sq = tb([r["C"]["e0"] for r in R])
+-        vals = {"all": [], "gl": []}
+-        for g in gammas:
+-            ten = f"{a.chuan}_g={g}"
+-            tat = tb([r["C"][ten]["de"] for r in R]) / 1e3
+-            gl = tb([r["C"][ten]["de"] if r["meta"]["layer"] <= 1 else 0.0 for r in R]) / 1e3
+-            vals["all"].append(100 * tat / e_sq)
+-            vals["gl"].append(100 * gl / e_sq)
+-        x = list(range(len(gammas)))
+-        w = 0.36
+-        ax.bar([i - w / 2 - 0.01 for i in x], vals["all"], w, color=C1, label=L["allL"])
+-        ax.bar([i + w / 2 + 0.01 for i in x], vals["gl"], w, color=C2, label=L["gl"])
+-        kd = (k * nl - 2) / (nl - 2)
+-        G = [r for r in goc if abs(r["meta"]["keep"] - kd) < 5e-3]
+-        if G:
+-            e_dense = tb([r["C"]["e0"] for r in G]) * (nl - 2) / nl
+-            d = 100 * (e_dense - e_sq) / e_sq
+-            lo, hi = ax.get_ylim()
+-            if lo - 0.5 <= d <= hi + 0.5:
+-                ax.axhline(d, color=XAM, linestyle="--", linewidth=1.2, label=L["dense"])
+-            else:
+-                ax.annotate(f"{L['dense']}:\n{d:+.0f}% (ngoài trục)" if a.lang == "vi" else f"{L['dense']}:\n{d:+.0f}% (off scale)",
+-                            xy=(0.02, 0.98), xycoords="axes fraction",
+-                            ha="left", va="top", fontsize=7, color=CHU2)
+-        ax.axhline(0, color=XAM, linewidth=0.8)
+-        ax.set_xticks(x)
+-        ax.set_xticklabels([f"γ={g}" for g in gammas])
+-        ax.set_title(L["keep"].format(k=int(round(100 * k))), color=CHU)
+-        kieu_truc(ax)
+-    axs[0].set_ylabel(L["avg"], color=CHU2)
+-    h, l = axs[0].get_legend_handles_labels()
+-    h2, l2 = axs[-1].get_legend_handles_labels()
+-    for hh, ll in zip(h2, l2):
+-        if ll not in l:
+-            h.append(hh)
+-            l.append(ll)
+-    fig.legend(h, l, frameon=False, fontsize=7, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.02))
+-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+-    for ext in ("pdf", "png"):
+-        fig.savefig(os.path.join(a.out, f"fig_gating.{ext}"), dpi=200)
+-    plt.close(fig)
+-
+-    # ---------- Hinh 3: co che ----------
+-    keys = [("r_m~nvar", L["m1"]), ("r_v~nvar", L["m2"]), ("r_m~J_full", L["m3"]), ("r_m~nvar|J_full", L["m4"])]
+-    fig, ax = plt.subplots(figsize=(7.0, 2.4))
+-    x = list(range(len(keys)))
+-    w = 0.36
+-    for j, (nhan, f, c) in enumerate(((L["g01"], lambda Lr: Lr <= 1, C1), (L["g2"], lambda Lr: Lr >= 2, C2))):
+-        R = [r for r in chinh if f(r["meta"]["layer"])]
+-        ys = [tb([r["A"].get(kk) for r in R]) for kk, _ in keys]
+-        xs = [i + (j - 0.5) * (w + 0.02) for i in x]
+-        ax.bar(xs, ys, w, color=c, label=nhan)
+-        for xi, yi in zip(xs, ys):
+-            ax.text(xi, yi + (0.02 if yi >= 0 else -0.02), f"{yi:+.2f}", ha="center",
+-                    va="bottom" if yi >= 0 else "top", fontsize=7, color=CHU2)
+-    ax.axhline(0, color=XAM, linewidth=0.8)
+-    ax.set_xticks(x)
+-    ax.set_xticklabels([t for _, t in keys], fontsize=7)
+-    ax.set_ylabel(L["mech_y"], color=CHU2)
+-    ax.set_ylim(-0.35, 1.08)
+-    ax.legend(frameon=False, fontsize=7, loc="upper left")
+-    kieu_truc(ax)
+-    fig.tight_layout()
+-    for ext in ("pdf", "png"):
+-        fig.savefig(os.path.join(a.out, f"fig_mechanism.{ext}"), dpi=200)
+-    plt.close(fig)
+-    print("Da ghi:", ", ".join(f"{a.out}/fig_{n}.pdf" for n in ("layer_delta_e", "gating", "mechanism")))
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/value_aware_squeezed_project/scripts/xem_mau_cau.py b/value_aware_squeezed_project/scripts/xem_mau_cau.py
+deleted file mode 100644
+index 39bcd08..0000000
+--- a/value_aware_squeezed_project/scripts/xem_mau_cau.py
++++ /dev/null
+@@ -1,158 +0,0 @@
+-#!/usr/bin/env python3
+-# -*- coding: utf-8 -*-
+-"""
+-xem_mau_cau.py - Vi du cau tra loi cho MOI gamma: moc gamma=0 vs cac gamma (chi layer 0-1), cung seed.
+-
+-Voi moi (tap, muc nen):
+-  - Bang tom tat: F1 TB moi gamma, so cau tra loi khac moc, so cau tot hon / kem hon / hoa.
+-  - Cac cau ma cau tra loi KHAC NHAU giua cac gamma, in canh nhau (moc + moi gamma) kem F1:
+-      * n cau duoc loi nhieu nhat (theo gamma tot nhat cua cau do)
+-      * n cau bi thiet nhieu nhat (theo gamma te nhat)
+-
+-Dat CUNG thu muc voi xuat_ket_qua.py (scripts/).
+-  python3 xem_mau_cau.py                                   # 3 tap val x 3 muc nen, gamma 2 4 8, seed 0
+-  python3 xem_mau_cau.py --ds qasper_val --p 0.9 --n 5
+-  python3 xem_mau_cau.py --gammas "2 4 8" --seed 1 --out ket_qua_gamma/mau_cau_s1.md
+-"""
+-import argparse
+-import json
+-import os
+-import sys
+-
+-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-import xuat_ket_qua as X  # noqa: E402
+-import kiem_tra_gamma_layer as K  # noqa: E402
+-
+-_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../SqueezedAttention-main/LongBench")
+-TAP_VAL = "qasper_val narrativeqa_val multifieldqa_en_val"
+-
+-
+-def doc(f):
+-    with open(f, encoding="utf-8") as fh:
+-        return [json.loads(l) for l in fh if l.strip()]
+-
+-
+-def f1(pred, answers, goc):
+-    if goc in X.CAT_DONG_DAU:
+-        pred = pred.lstrip("\n").split("\n")[0]
+-    return 100.0 * X.qa_f1(pred, answers)
+-
+-
+-_CACHE_MFQA = {}
+-
+-
+-def cau_hoi(root, ds):
+-    p = os.path.join(root, "data_val", f"{ds}.jsonl")
+-    if os.path.exists(p):
+-        return [r.get("input", "") for r in doc(p)]
+-    if ds.startswith("multifieldqa_en"):
+-        try:
+-            if "full" not in _CACHE_MFQA:
+-                from datasets import load_dataset
+-                _CACHE_MFQA["full"] = [r["input"] for r in
+-                                       load_dataset("THUDM/LongBench", "multifieldqa_en", split="test")]
+-            full = _CACHE_MFQA["full"]
+-            sp = json.load(open(os.path.join(root, "data_val", "multifieldqa_en_split.json")))
+-            if ds.endswith("_val"):
+-                return [full[i] for i in sp["dev"]]
+-            if ds.endswith("_test"):
+-                return [full[i] for i in sp["test"]]
+-            return full
+-        except Exception:
+-            return None
+-    return None
+-
+-
+-def ngan(s, k=300):
+-    s = " ".join(str(s).split())
+-    return s if len(s) <= k else s[:k] + " ..."
+-
+-
+-def mot_o(a, root, ds, p, P):
+-    cfg = f"{a.model}_PC5_PERC{p}"
+-    files = {"0": os.path.join(root, K.ten_thu_muc("0", a.seed, a.layers), cfg, f"{ds}.jsonl")}
+-    for g in a.gammas:
+-        files[g] = os.path.join(root, K.ten_thu_muc(g, a.seed, a.layers), cfg, f"{ds}.jsonl")
+-    thieu = [f for f in files.values() if not os.path.exists(f)]
+-    P(f"\n# {ds} — nén {int(round(float(p) * 100))}% — seed {a.seed}\n")
+-    if thieu:
+-        P(f"_Thiếu file: {', '.join(thieu)}_\n")
+-        return
+-    D = {g: doc(f) for g, f in files.items()}
+-    n = len(D["0"])
+-    if any(len(v) != n for v in D.values()):
+-        P(f"_Số câu khác nhau giữa các file: { {g: len(v) for g, v in D.items()} }_\n")
+-        return
+-    goc = ds.replace("_val", "").replace("_test", "")
+-    Q = cau_hoi(root, ds)
+-    S = {g: [f1(r["pred"], r["answers"], goc) for r in D[g]] for g in D}
+-    keys = ["0"] + a.gammas
+-
+-    # --- bang tom tat ---
+-    P("| cấu hình | F1 TB | Δ so với γ=0 | câu trả lời khác γ=0 | tốt hơn | kém hơn | khác nhưng hoà |")
+-    P("|---|---|---|---|---|---|---|")
+-    P(f"| γ=0 (mốc) | {sum(S['0']) / n:.2f} | | | | | |")
+-    for g in a.gammas:
+-        khac = [i for i in range(n) if D[g][i]["pred"].strip() != D["0"][i]["pred"].strip()]
+-        tot = sum(S[g][i] > S["0"][i] for i in khac)
+-        kem = sum(S[g][i] < S["0"][i] for i in khac)
+-        P(f"| γ={g} | {sum(S[g]) / n:.2f} | {(sum(S[g]) - sum(S['0'])) / n:+.2f} | "
+-          f"{len(khac)}/{n} ({100 * len(khac) / n:.0f}%) | {tot} | {kem} | {len(khac) - tot - kem} |")
+-    P("")
+-
+-    # --- cau khac nhau giua bat ky cau hinh nao ---
+-    khac_any = [i for i in range(n) if len({D[g][i]["pred"].strip() for g in keys}) > 1]
+-    loi = sorted(khac_any, key=lambda i: -(max(S[g][i] for g in a.gammas) - S["0"][i]))
+-    loi = [i for i in loi if max(S[g][i] for g in a.gammas) > S["0"][i]][: a.n]
+-    thiet = sorted(khac_any, key=lambda i: (min(S[g][i] for g in a.gammas) - S["0"][i]))
+-    thiet = [i for i in thiet if min(S[g][i] for g in a.gammas) < S["0"][i]][: a.n]
+-
+-    def khoi(tieu_de, idx):
+-        P(f"## {tieu_de}\n")
+-        if not idx:
+-            P("_(không có)_\n")
+-        for i in idx:
+-            P(f"### Câu #{i} — F1: " + ", ".join(f"γ={g}: {S[g][i]:.0f}" for g in keys))
+-            if Q and i < len(Q) and Q[i]:
+-                P(f"- **Câu hỏi:** {ngan(Q[i])}")
+-            P(f"- **Đáp án:** {' | '.join(ngan(x, 150) for x in D['0'][i]['answers'][:3])}")
+-            for g in keys:
+-                nhan = "γ=0 (mốc)" if g == "0" else f"γ={g}"
+-                P(f"- **{nhan}:** {ngan(D[g][i]['pred'])}")
+-            P("")
+-
+-    khoi("Được lợi nhiều nhất (γ tốt nhất so với mốc)", loi)
+-    khoi("Bị thiệt nhiều nhất (γ tệ nhất so với mốc)", thiet)
+-
+-
+-def main():
+-    ap = argparse.ArgumentParser()
+-    ap.add_argument("--root", default=os.environ.get("ROOT", _ROOT))
+-    ap.add_argument("--ds", default=TAP_VAL, help="mot hoac nhieu tap, cach nhau boi dau cach")
+-    ap.add_argument("--p", default="0.7 0.8 0.9", help="muc nen dang 0.7 0.8 0.9")
+-    ap.add_argument("--gammas", default="2 4 8")
+-    ap.add_argument("--layers", default="0-1")
+-    ap.add_argument("--seed", default="0")
+-    ap.add_argument("--n", type=int, default=3, help="so cau moi chieu (loi / thiet) cho moi o")
+-    ap.add_argument("--model", default="LLaMA-2-7B-32K")
+-    ap.add_argument("--out", default="ket_qua_gamma/mau_cau.md")
+-    a = ap.parse_args()
+-    a.gammas = a.gammas.split()
+-    root = os.path.abspath(a.root)
+-    out = []
+-    out.append(f"# Câu trả lời mẫu: γ=0 so với γ ∈ {{{', '.join(a.gammas)}}} (chỉ layer {a.layers}), seed {a.seed}\n")
+-    out.append("F1 tính bằng qa_f1 ×100 như xuat_ket_qua.py. Chỉ liệt kê câu có câu trả lời khác nhau.\n")
+-    for ds in a.ds.split():
+-        for p in a.p.split():
+-            mot_o(a, root, ds, p, out.append)
+-    txt = "\n".join(out)
+-    if a.out:
+-        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+-        open(a.out, "w", encoding="utf-8").write(txt + "\n")
+-        print(f"Da ghi {a.out}")
+-    else:
+-        print(txt)
+-
+-
+-if __name__ == "__main__":
+-    main()
+-- 
+2.43.0
