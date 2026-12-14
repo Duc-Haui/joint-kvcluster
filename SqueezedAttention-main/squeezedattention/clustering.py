@@ -189,7 +189,8 @@ def run_global_threshold(key_dict, query_dict, centroids_tensor_dict, centroids_
 
     full_centroid_scores = torch.stack(attn_score_centroid_list, dim=0)
 
-    qlist = [0.5, 0.7, 0.8, 0.9]
+    # 0.93/0.95/0.97: them cho thi nghiem p>=95%; cac nguong cu khong doi
+    qlist = [0.5, 0.7, 0.8, 0.9, 0.93, 0.95, 0.97]
     q = torch.tensor(qlist, device="cpu")
 
     full_centroid_scores_cpu = full_centroid_scores.cpu().numpy()

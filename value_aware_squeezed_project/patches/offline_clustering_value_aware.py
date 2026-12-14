@@ -56,8 +56,7 @@ from utils.model_parse import parse_model, get_layers
 from squeezedattention.utils import build_chat, truncate_fn
 
 # Value-aware extension - đảm bảo `value_aware` package nằm trên PYTHONPATH
-from squeezedattention.clustering import run_clustering
-from value_aware.clustering import normalize_value_variance
+from value_aware.clustering import run_value_aware_clustering
 from value_aware.threshold import run_value_aware_global_threshold
 
 
@@ -294,53 +293,21 @@ def main():
 
         t0 = time.time()
 
-        # Clustering GIU NGUYEN repo goc (chi theo key). Value chi dung de tinh
-        # sigma_V tren phan hoach do -> --alpha/--beta/--kmeans_iters bi bo qua.
-        kc_dict, lbl_dict = run_clustering(
-            all_keys_layers, num_clusters,
-            observation_window=args.observation_window, device=DEV,
+        # Joint Key-Value clustering (Eq. 5): spherical k-means tren
+        # Z_i = Normalize([alpha*K^_i ; beta*V^_i]); centroid = trung binh Key goc.
+        # beta = 0 -> trung Squeezed Attention.
+        kc_dict, vc_dict, lbl_dict, vvar_dict, nvar_dict = run_value_aware_clustering(
+            all_keys_layers,
+            all_values_layers,
+            num_clusters=num_clusters,
+            observation_window=args.observation_window,
+            alpha=args.alpha,
+            beta=args.beta,
+            num_iters=args.kmeans_iters,
+            print_log=False,
+            device=DEV,
+            seed_base=args.seed,
         )
-        vc_dict, vvar_dict, cnt_dict = {}, {}, {}
-        for l in range(len(all_values_layers)):
-            v = all_values_layers[l].squeeze(0).float()                # (H, N, D)
-            if args.observation_window > 0:
-                v = v[:, :-args.observation_window, :]
-            lbl = lbl_dict[l].squeeze(0).to(v.device)                   # (H, N)
-            H, N, D = v.shape
-            cnt = torch.zeros(H, num_clusters, device=v.device)
-            cnt.scatter_add_(1, lbl, torch.ones(H, N, device=v.device))
-            vc = torch.zeros(H, num_clusters, D, device=v.device)
-            vc.scatter_add_(1, lbl.unsqueeze(-1).expand(-1, -1, D), v)
-            vc = vc / cnt.clamp(min=1).unsqueeze(-1)
-            sq = (v - torch.gather(vc, 1, lbl.unsqueeze(-1).expand(-1, -1, D))).pow(2).sum(-1)
-            var = torch.zeros(H, num_clusters, device=v.device)
-            var.scatter_add_(1, lbl, sq)
-            vc_dict[l] = vc.to(all_values_layers[l].dtype).unsqueeze(0)
-            vvar_dict[l] = (var / cnt.clamp(min=1)).unsqueeze(0)
-            cnt_dict[l] = cnt
-        nvar_dict = normalize_value_variance(vvar_dict)
-
-        # Chi boost layer 0-1: sigma=0 o cac layer khac -> (1 + gamma*0) = 1,
-        # nen ca nguong offline lan buoc chon cum online deu khong boost o do.
-        BOOST_LAYERS = (0, 1)
-        for l in nvar_dict:
-            if l not in BOOST_LAYERS:
-                nvar_dict[l] = torch.zeros_like(nvar_dict[l])
-
-        # SQ_BOOST_NORM=1 (cho che do THRESHOLD): chuan hoa he so boost de TB
-        # (theo so token) cua (1 + γσ) trong moi head = 1, tuc khong doi tong
-        # "khoi luong" diem cua head -> γ chi doi THU HANG cum, it keo token
-        # tu layer nay sang layer khac qua nguong chung T.
-        # Ghi thang vao file: σ' = ((1 + γσ) / TB - 1) / γ  =>  1 + γσ' = (1 + γσ) / TB.
-        # threshold.py va modeling_llama.py giu NGUYEN cong thuc S·(1 + γσ).
-        # Che do budget: chia moi cum trong head cho cung 1 so -> thu hang
-        # khong doi -> ket qua budget GIONG HET khi tat.
-        if os.environ.get("SQ_BOOST_NORM", "0") == "1" and args.gamma > 0:
-            for l in nvar_dict:
-                he_so = 1.0 + args.gamma * nvar_dict[l].float()             # (1, H, K)
-                w = cnt_dict[l].to(he_so.device).unsqueeze(0)               # (1, H, K)
-                tb = (he_so * w).sum(-1, keepdim=True) / w.sum(-1, keepdim=True).clamp(min=1)
-                nvar_dict[l] = ((he_so / tb - 1.0) / args.gamma).to(nvar_dict[l].dtype)
 
         global_threshold_dict = run_value_aware_global_threshold(
             keys_layers=all_keys_layers,

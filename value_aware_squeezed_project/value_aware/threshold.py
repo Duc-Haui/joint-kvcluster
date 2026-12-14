@@ -112,7 +112,7 @@ def run_value_aware_global_threshold(
     # Stack: (L, H, N-obs)
     full_scores = torch.stack(attn_score_centroid_list, dim=0)
 
-    qlist = [0.5, 0.7, 0.8, 0.9, 0.93, 0.95]
+    qlist = [0.5, 0.7, 0.8, 0.9, 0.93, 0.95, 0.97]
     full_scores_cpu = full_scores.cpu().numpy()
     quantile_result = np.quantile(full_scores_cpu, qlist)
 

@@ -34,7 +34,7 @@ def tim(a, thu_muc, p, ds):
     if p is None:
         f = os.path.join(a.root, thu_muc, f"{a.model}_baseline", f"{ds}.jsonl")
         return f if os.path.exists(f) else None
-    f = os.path.join(a.root, thu_muc, f"{a.model}_PC{a.pc}_PERC{p / 100:.1f}", f"{ds}.jsonl")
+    f = os.path.join(a.root, thu_muc, f"{a.model}_PC{a.pc}_PERC{p / 100:g}", f"{ds}.jsonl")
     return f if os.path.exists(f) else None
 
 
@@ -80,6 +80,7 @@ def main():
     ap.add_argument("--muc_nen", default="70 80 90")
     ap.add_argument("--seeds", default="0 1 2")
     ap.add_argument("--B", type=int, default=10000)
+    ap.add_argument("--chi_test", action="store_true", help="chi in Table I (vd muc nen 95 97)")
     a = ap.parse_args()
     a.root = os.path.abspath(a.root)
     a.muc_nen = [int(x) for x in a.muc_nen.split()]
@@ -111,6 +112,9 @@ def main():
           f"tu {min(d_o):+.2f} den {max(d_o):+.2f}")
     (m, lo, hi), n = gop(a, a.beta, TEST)
     print(f"  GOP {n} cau test: {m:+.2f}  95% CI [{lo:+.2f}, {hi:+.2f}]")
+
+    if a.chi_test:
+        return
 
     # ---------------- Table II (validation) ----------------
     print("\n===== Table II: chon beta tren VALIDATION (hieu so voi Squeezed Attention) =====")
