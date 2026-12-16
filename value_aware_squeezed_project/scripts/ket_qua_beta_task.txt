@@ -1,0 +1,21 @@
+== 1) Chon beta tren VALIDATION (hieu F1 so voi Squeezed Attention, TB qua 3 muc nen)
+   qasper_val             b=0.05: +0.44  b=0.3: +0.33  b=1.2: +0.17   -> chon beta=0.05
+   narrativeqa_val        b=0.05: +0.15  b=0.3: +0.10  b=1.2: -0.40   -> chon beta=0.05
+   multifieldqa_en_val    b=0.05: -0.21  b=0.3: +0.06  b=1.2: -3.20   -> chon beta=0.3
+
+== 2) TEST: Joint KVCluster (beta theo tap) - Squeezed Attention
+   tap                       p  beta             SQ            JKV     hieu
+   qasper                  70%  0.05    11.91±0.73    12.26±1.18    +0.35
+   qasper                  80%  0.05    11.98±1.69    11.69±1.37    -0.29
+   qasper                  90%  0.05    12.01±1.64    12.21±2.01    +0.20
+   narrativeqa             70%  0.05    14.48±0.44    13.97±0.39    -0.51
+   narrativeqa             80%  0.05    12.75±0.70    13.24±0.39    +0.49
+   narrativeqa             90%  0.05    13.77±0.75    14.17±0.31    +0.41
+   multifieldqa_en_test    70%   0.3    31.56±1.39    33.63±2.08    +2.06
+   multifieldqa_en_test    80%   0.3    32.15±0.65    33.38±0.41    +1.23
+   multifieldqa_en_test    90%   0.3    22.36±1.37    22.79±1.63    +0.43
+
+== 3) GOP 500 cau TEST (TB qua 3 muc nen, bootstrap)
+   beta theo tap {'qasper': '0.05', 'narrativeqa': '0.05', 'multifieldqa_en_test': '0.3'}: +0.33  95% CI [-0.11, +0.79]
+   beta chung = 0.3:              +0.56  95% CI [+0.05, +1.08]
+   hieu (theo tap - chung):     -0.23  95% CI [-0.67, +0.22]

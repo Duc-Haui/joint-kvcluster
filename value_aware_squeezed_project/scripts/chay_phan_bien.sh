@@ -20,6 +20,7 @@
 #   bash chay_phan_bien.sh thu95     # 2 cau qasper o p=0.95, ca 3 phuong phap: do thoi gian
 #   bash chay_phan_bien.sh P95       # chay that (~1.4 h / luot; 9 luot cho moi muc p)
 #   bash chay_phan_bien.sh bang95    # CPU: bang F1 o p=95 (97)
+#   bash chay_phan_bien.sh betatask  # CPU: beta rieng cho tung tap (khong chay GPU)
 #   Muon them 0.97:  P_MOI="0.95 0.97" bash chay_phan_bien.sh P95   (va kiem95, bang95)
 #
 #   nohup bash chay_phan_bien.sh C1 > chay_C1.log 2>&1 &
@@ -116,9 +117,36 @@ case "${1:-}" in
     for s in 0 1 2; do
       for m in sq_thr sq_bgt jkv; do
         echo "######## P95: $m  seed $s  p=$P_MOI ########"
+        # Bo qua ca luot neu da du file ket qua: tranh gom cum lai (run_repeat.sh
+        # chi [SKIP] o buoc pred, buoc gom cum van chay neu thu muc cum da bi xoa).
+        case $m in sq_thr) d=pred_s${s}_thr ;; sq_bgt) d=pred_s${s}_bgt ;; jkv) d=pred_E1_b${BETA_CHON}_g0_s${s}_thr ;; esac
+        n=0; can=0
+        for p in $P_MOI; do for ds in $TEST_DS; do
+          can=$((can+1)); [ -s "$ROOT/$d/LLaMA-2-7B-32K_PC5_PERC$p/$ds.jsonl" ] && n=$((n+1))
+        done; done
+        if [ $n -eq $can ]; then echo "    [SKIP] $d: du $n/$can file"; continue; fi
         P95_1 $m $s 0
+        # Cum Squeezed (Clusters-GPU-s$s) dung chung cho sq_thr va sq_bgt va KHONG duoc
+        # run_repeat.sh tu xoa -> xoa sau sq_bgt neu du 3 file ket qua cho ca thr va bgt.
+        if [ "$m" = "sq_bgt" ]; then
+          n=0
+          for p in $P_MOI; do for r in thr bgt; do for ds in $TEST_DS; do
+            [ -s "$ROOT/pred_s${s}_${r}/LLaMA-2-7B-32K_PC5_PERC$p/$ds.jsonl" ] && n=$((n+1))
+          done; done; done
+          can=$(( $(echo $P_MOI | wc -w) * 2 * $(echo $TEST_DS | wc -w) ))
+          if [ $n -eq $can ]; then
+            echo "    [RM] du $n/$can file -> xoa $REPO/Clusters-GPU-s$s"; rm -rf "$REPO/Clusters-GPU-s$s"
+          else
+            echo "    [RM] BO QUA Clusters-GPU-s$s (moi co $n/$can file ket qua)"
+          fi
+        fi
       done
     done
+    ;;
+  betatask)   # beta rieng cho tung tap, chi doc file pred co san (CPU, vai phut)
+    python3 tach_mfqa.py --pred_root "$ROOT"
+    python3 bang_beta_task.py --root "$ROOT" | tee ket_qua_beta_task.txt
+    echo; echo "Gui lai file: ket_qua_beta_task.txt"
     ;;
   bang95)
     python3 tach_mfqa.py --pred_root "$ROOT"
