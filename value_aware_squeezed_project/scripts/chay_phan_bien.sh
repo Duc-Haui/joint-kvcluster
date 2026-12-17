@@ -21,9 +21,6 @@
 #   bash chay_phan_bien.sh P95       # chay that (~1.4 h / luot; 9 luot cho moi muc p)
 #   bash chay_phan_bien.sh bang95    # CPU: bang F1 o p=95 (97)
 #
-#   --- vi sao mat loi the o p = 95% ---
-#   bash chay_phan_bien.sh FID       # co che: sai so attention (Key/Value), seed 0, 30 cau/tap,
-#                                    # p = 70/80/90/95, 4 phuong phap (~5 h)
 #   bash chay_phan_bien.sh B95       # F1 cung do thua o p = 95%: Joint vs ClusterKV (budget),
 #                                    # 3 seed, tap test (~8-9 h)
 #   bash chay_phan_bien.sh betatask  # CPU: beta rieng cho tung tap (khong chay GPU)
@@ -51,7 +48,6 @@ P95_1() {
     sq_thr) SQ_SELECT_MODE=threshold ONLY=sq BETAS=0 ;;
     sq_bgt) SQ_SELECT_MODE=budget    ONLY=sq BETAS=0 ;;
     jkv)    SQ_SELECT_MODE=threshold ONLY=e1 BETAS=$BETA_CHON ;;
-    jkv_bgt) SQ_SELECT_MODE=budget   ONLY=e1 BETAS=$BETA_CHON ;;
   esac
   # SQ_DEBUG=1: ghi [SQDBG] kept% (layer SQ_DEBUG_LAYER, mac dinh 0) vao log; tat: SQ_DEBUG=0
   SQ_DEBUG="${SQ_DEBUG:-1}" SQ_DEBUG_LAYER="${SQ_DEBUG_LAYER:-0}" \
@@ -157,18 +153,6 @@ case "${1:-}" in
     python3 tach_mfqa.py --pred_root "$ROOT"
     python3 bang_beta_task.py --root "$ROOT" | tee ket_qua_beta_task.txt
     echo; echo "Gui lai file: ket_qua_beta_task.txt"
-    ;;
-  FID)
-    N=${N_FID:-30}
-    export SQ_FID=1
-    for m in sq_thr sq_bgt jkv jkv_bgt; do
-      echo "######## FID: $m  seed 0  $N cau/tap ########"
-      SQ_DEBUG=0 P_MOI="0.7 0.8 0.9 0.95" P95_1 $m 0 $N
-    done
-    unset SQ_FID
-    rm -rf "$REPO/Clusters-GPU-s0-lim$N"
-    python3 phan_tich_fid.py --root "$ROOT" --beta $BETA_CHON --lim $N | tee ket_qua_fid.txt
-    echo; echo "Gui lai file: ket_qua_fid.txt"
     ;;
   B95)
     for s in 0 1 2; do
