@@ -1,0 +1,27 @@
+[root] /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/LongBench
+[seeds] ['0', '1', '2']  [muc nen] [70, 80, 90]  [beta] 1.2  [luoi] 0.05 0.3 1.2
+
+===== Table I: QA F1 tren TEST (TB +- std qua seed) =====
+All-KV: qasper=12.69  narrativeqa=14.01  multifieldqa_en_test=33.81
+  ClusterKV        70%  12.11+-0.21  13.03+-0.80  20.16+-0.53
+  Squeezed Attn    70%  11.91+-0.73  14.48+-0.44  31.56+-1.39
+  Joint KVCluster  70%  12.61+-1.26  14.84+-0.96  26.56+-0.46
+  ClusterKV        80%  12.94+-1.38  13.39+-1.29  19.44+-1.15
+  Squeezed Attn    80%  11.98+-1.69  12.75+-0.70  32.15+-0.65
+  Joint KVCluster  80%  11.57+-1.19  15.37+-1.03  22.59+-0.08
+  ClusterKV        90%  12.57+-0.41  13.59+-0.67  17.94+-1.45
+  Squeezed Attn    90%  12.01+-1.64  13.77+-0.75  22.36+-1.37
+  Joint KVCluster  90%  12.59+-1.50  14.83+-0.87  15.85+-1.33
+
+----- Joint KVCluster - Squeezed Attention (test) -----
+  qasper                 70%  +0.69
+  qasper                 80%  -0.41
+  qasper                 90%  +0.58
+  narrativeqa            70%  +0.37
+  narrativeqa            80%  +2.61
+  narrativeqa            90%  +1.06
+  multifieldqa_en_test   70%  -5.01
+  multifieldqa_en_test   80%  -9.56
+  multifieldqa_en_test   90%  -6.51
+  thang 5/9, TB -1.80, tu -9.56 den +2.61
+  GOP 500 cau test: -0.75  95% CI [-1.82, +0.33]

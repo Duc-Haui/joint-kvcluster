@@ -1,0 +1,30 @@
+[patch] da them dong luu vvar (sao luu: offline_clustering.py.bak_truoc_vvar)
+=== qasper beta=0 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/qasper_b0
+   xong: 20 file vvar | 721M
+=== qasper beta=0.3 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/qasper_b0.3
+   xong: 20 file vvar | 721M
+=== qasper beta=1.2 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/qasper_b1.2
+   xong: 20 file vvar | 721M
+=== narrativeqa beta=0 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/narrativeqa_b0
+   xong: 20 file vvar | 773M
+=== narrativeqa beta=0.3 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/narrativeqa_b0.3
+   xong: 20 file vvar | 773M
+=== narrativeqa beta=1.2 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/narrativeqa_b1.2
+   xong: 20 file vvar | 773M
+=== multifieldqa_en beta=0 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/multifieldqa_en_b0
+   xong: 20 file vvar | 699M
+=== multifieldqa_en beta=0.3 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/multifieldqa_en_b0.3
+   xong: 20 file vvar | 699M
+=== multifieldqa_en beta=1.2 -> /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/multifieldqa_en_b1.2
+   xong: 20 file vvar | 699M
+/home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/qasper_b0.3: 20 tai lieu | W(beta)/W(0) TB 0.958 trung vi 0.970 | 99.8% (layer,head) giam
+/home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/qasper_b1.2: 20 tai lieu | W(beta)/W(0) TB 0.726 trung vi 0.765 | 100.0% (layer,head) giam
+Da ghi: /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/value_aware_squeezed_project/scripts/phuong_sai_qasper.csv
+/home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/narrativeqa_b0.3: 20 tai lieu | W(beta)/W(0) TB 0.959 trung vi 0.974 | 99.7% (layer,head) giam
+/home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/narrativeqa_b1.2: 20 tai lieu | W(beta)/W(0) TB 0.762 trung vi 0.810 | 100.0% (layer,head) giam
+Da ghi: /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/value_aware_squeezed_project/scripts/phuong_sai_narrativeqa.csv
+/home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/multifieldqa_en_b0.3: 20 tai lieu | W(beta)/W(0) TB 0.956 trung vi 0.972 | 99.7% (layer,head) giam
+/home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR/multifieldqa_en_b1.2: 20 tai lieu | W(beta)/W(0) TB 0.738 trung vi 0.786 | 100.0% (layer,head) giam
+Da ghi: /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/value_aware_squeezed_project/scripts/phuong_sai_multifieldqa_en.csv
+XONG. Ket qua: /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/value_aware_squeezed_project/scripts/phuong_sai_*.csv
+Xoa /home/mtahackathon/Desktop/DucDang/SqueezedAttention-main/SqueezedAttention-main/Clusters-VAR (6.5G)

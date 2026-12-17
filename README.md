@@ -36,7 +36,7 @@ mechanism analysis and the runtime table.
 | Output length | greedy decoding, at most 128 new tokens (64 for MultiFieldQA-en) |
 | Datasets | LongBench Qasper, NarrativeQA, MultiFieldQA-en (+ held-out validation sets) |
 | Clusters | `M = ⌊0.05 (N − w)⌋` clusters, observation window `w = 100` |
-| Compression targets | `p ∈ {70, 80, 90}%` |
+| Compression targets | `p ∈ {70, 80, 90}%`, plus one extra check at `p = 95%` |
 | Seeds | 3 K-means seeds (0, 1, 2) |
 
 ### Why 5,000 tokens
@@ -60,7 +60,7 @@ Clustering and prediction must use the same value. If you change it, delete the 
 
 ## 2. Folder layout
 
-The scripts find all paths from their own location. No path needs editing if the layout is:
+The scripts find the repository folders from their own location, as long as the layout is:
 
 ```
 <root>/
@@ -72,7 +72,7 @@ The scripts find all paths from their own location. No path needs editing if the
 └── value_aware_squeezed_project/           # VA_PROJECT
     ├── value_aware/                        #   joint K–V clustering library
     ├── patches/offline_clustering_value_aware.py
-    └── scripts/                            #   THIS FOLDER
+    └── scripts/                            #   run all commands from here
 ```
 
 The model is read from `$HOME/models/LLaMA-2-7B-32K-AWQ`. Every default can be overridden with an
@@ -105,8 +105,28 @@ pip install autoawq "huggingface-hub==0.25.0" "datasets<4.0" numpy openpyxl
 - The scripts put `VA_PROJECT`, `REPO/transformers/src` and `REPO` on `PYTHONPATH` themselves.
   Do **not** `pip install transformers` over the patched copy.
 
-Place the AWQ checkpoint of LLaMA-2-7B-32K at `$HOME/models/LLaMA-2-7B-32K-AWQ` (or set
-`AWQ_MODEL_PATH`).
+### Model files
+
+You need the original LLaMA-2-7B-32K and a 4-bit AWQ version of it.
+
+```bash
+huggingface-cli download togethercomputer/LLaMA-2-7B-32K --local-dir $HOME/models/LLaMA-2-7B-32K
+cd SqueezedAttention-main
+FP16_MODEL_PATH=$HOME/models/LLaMA-2-7B-32K \
+AWQ_MODEL_PATH=$HOME/models/LLaMA-2-7B-32K-AWQ \
+  python awq_quantize_llama2_32k.py
+```
+
+`awq_quantization_colab.py` does the same job on a Colab GPU. The two scripts can use different
+calibration lengths, so their weights are not guaranteed to match.
+
+After quantization, both scripts copy `rope_scaling` and the tokenizer files from the original model
+into the AWQ folder. Without that step, a checkpoint made with a recent `transformers` release either
+fails to load in the patched 4.40 copy or loses its RoPE scaling without any warning.
+
+Then open `SqueezedAttention-main/LongBench/config/model2path.json` and point `LLaMA-2-7B-32K` at
+the folder of the original model. The config and tokenizer are read from there; the weights come from
+`AWQ_MODEL_PATH`.
 
 ### Quick check (a few minutes)
 
@@ -124,10 +144,10 @@ folders, so it never mixes with real results.
 ## 4. Reproducing the paper
 
 All commands run from `value_aware_squeezed_project/scripts/`. GPU runs are long, so run them in
-`tmux`. Every runner skips results that are already complete and redoes files that were cut off,
-so you can stop and restart at any time.
+`tmux`. The runners count the answers in each result file, skip the complete ones and redo any file
+that was cut off, so you can stop and restart at any time.
 
-### Step 1. Validation sets (Sec. V-A, no GPU)
+### Step 1. Validation sets (Sec. IV, no GPU)
 
 ```bash
 python3 tao_tap_valid.py --kiem_tra   # preview
@@ -200,6 +220,9 @@ same code path. The skipped fraction is logged for the first layer only (`[SQDBG
 `python3 kept_pc.py --logs <LongBench>/logs_E1 --ca_lim` (Joint KVCluster) and
 `--logs <LongBench>/logs_SQ --ca_lim` (Squeezed Attention).
 
+`bash chay_du.sh A` logs the same fraction at p = 70% and 80%, again on the first 40 questions with one
+seed.
+
 ### Step 4. Within-cluster Value variance (Sec. V-B, "Effect on the clusters")
 
 ```bash
@@ -230,6 +253,22 @@ self-contained: the Python code it needs is embedded at the end of the file and 
 repetitions, `β`) are at the top of the file. Set `MAIN_TEX=path/to/main.tex` to fill Table III
 in place.
 
+### Step 7. Per-task β and p = 95% (Sec. V-B)
+
+```bash
+bash chay_phan_bien.sh betatask   # no GPU: choose β per dataset on validation, report on test
+bash chay_phan_bien.sh kiem95     # no GPU: do the existing clusters contain the 0.95 threshold?
+bash chay_phan_bien.sh P95        # ClusterKV, Squeezed Attention, Joint KVCluster; 3 seeds, test sets
+bash chay_phan_bien.sh bang95     # no GPU: F1 table and kept% at p = 95%
+```
+
+If `kiem95` reports a missing threshold, run the `mv` commands it prints before starting `P95`.
+Results go to `ket_qua_beta_task.txt` and `ket_qua_p95.txt`.
+
+Neither experiment favours the method. Choosing `β` per dataset gives +0.33 F1 on test, less than the
++0.56 of a single `β = 0.3`. At p = 95%, Joint KVCluster is 0.23 F1 below Squeezed Attention (95%
+interval [−1.24, +0.81]).
+
 ---
 
 ## 5. Running one configuration
@@ -247,7 +286,7 @@ SQ_SELECT_MODE=threshold ONLY=e1 SEEDS="0 1 2" BETAS="0.3" GAMMAS="0" \
 | Variable | Values | Meaning |
 |---|---|---|
 | `BETA` | `0` … `1.2` | Value weight `β` (`0` = Squeezed Attention clusters) |
-| `GAMMA` | `0` | variance-based score boost, **not used in the paper**; keep `0` |
+| `GAMMA` | `0` | not used in the paper; keep `0` |
 | `SQ_SELECT_MODE` | `threshold` / `budget` | Squeezed Attention rule / ClusterKV rule |
 | `SQ_PERCENTILES` | `"0.7 0.8 0.9"` | compression targets `p` |
 | `SQ_SEED` | `0`, `1`, `2` | K-means seed |
@@ -284,6 +323,8 @@ readable; it means Joint KVCluster. The `g0` part records `γ = 0`; every result
 | Table IV, equal sparsity vs. ClusterKV | `chay_phan_bien.sh C1` → `run_repeat.sh`; `bang_iso_budget.py` | yes |
 | Within-cluster Value variance (Sec. V-B) | `chay_phuong_sai.sh` → `do_phuong_sai_cum.py` | yes |
 | Answer self-repetition (Sec. V-B) | `dem_lap.py` | no |
+| Per-task `β` (Sec. V-B) | `chay_phan_bien.sh betatask` → `bang_beta_task.py` | no |
+| p = 95% (Sec. V-B) | `chay_phan_bien.sh P95`, `bang95` → `run_repeat.sh`, `bang_chinh.py` | yes |
 | Table III, runtime and memory | `chay_bang3.sh` (self-contained) | yes |
 
 ---
@@ -306,15 +347,16 @@ readable; it means Joint KVCluster. The `g0` part records `γ = 0`; every result
 ## Citation
 
 ```bibtex
-@inproceedings{dang2026jointkvcluster,
+@inproceedings{dang2027jointkvcluster,
   title     = {Clustering Keys and Values for Query-Aware {KV} Cache Retrieval in {LLM} Inference},
   author    = {Dang, Hong Duc and Nguyen, Trung Tin and Vu, Ly},
-  booktitle = {Proceedings of the WCCC 2026},
-  year      = {2026}
+  booktitle = {Proceedings of WCCCT 2027},
+  year      = {2027}
 }
 ```
 
-## Acknowledgements
+## Code sources
 
-Built on [Squeezed Attention](https://github.com/SqueezeAILab/SqueezedAttention) (Hooper et al.,
-ACL 2025) and [LongBench](https://github.com/THUDM/LongBench) (Bai et al., ACL 2024).
+`SqueezedAttention-main/` is a modified copy of
+[Squeezed Attention](https://github.com/SqueezeAILab/SqueezedAttention) (Hooper et al., ACL 2025).
+The evaluation code comes from [LongBench](https://github.com/THUDM/LongBench) (Bai et al., ACL 2024).

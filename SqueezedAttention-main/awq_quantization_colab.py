@@ -1,15 +1,17 @@
 import os
 import json
 import random
+import shutil
 import inspect
 import numpy as np
 import torch
 import transformers
 import transformers.activations
 
-# ─── SEED: cố định để lần lượng tử hoá sau này tái lập được ──────────────────
-# AutoAWQ lấy ngẫu nhiên các mẫu hiệu chuẩn, nên không seed thì mỗi lần chạy ra
-# một bộ trọng số khác nhau — không viết vào báo cáo được.
+# ─── SEED ────────────────────────────────────────────────────────────────────
+# AutoAWQ đã tự cố định thứ tự mẫu hiệu chuẩn (dataset.shuffle(seed=42)); seed ở
+# đây chỉ để chắc chắn. Trọng số còn phụ thuộc phiên bản AutoAWQ và độ dài hiệu
+# chuẩn, nên phải ghi lại hai thứ đó (dòng in phiên bản bên dưới).
 SEED = 42
 os.environ.setdefault("PYTHONHASHSEED", str(SEED))
 random.seed(SEED)
@@ -28,8 +30,8 @@ import awq
 from awq import AutoAWQForCausalLM
 from transformers import AutoTokenizer
 
-MODEL_PATH = "/content/LLaMA-2-7B-32K"
-QUANT_PATH = "/content/LLaMA-2-7B-32K-AWQ"
+MODEL_PATH = os.environ.get("FP16_MODEL_PATH", "/content/LLaMA-2-7B-32K")
+QUANT_PATH = os.environ.get("AWQ_MODEL_PATH", "/content/LLaMA-2-7B-32K-AWQ")
 
 # ─── Độ dài chuỗi hiệu chuẩn ─────────────────────────────────────────────────
 # Mặc định của AutoAWQ là 512 token, trong khi ngữ cảnh qasper có trung vị
@@ -46,6 +48,49 @@ quant_config = {
     "w_bit": 4,
     "version": "GEMM"
 }
+
+
+# ─── HOÀN THIỆN THƯ MỤC AWQ TỪ MODEL GỐC ─────────────────────────────────────
+# Repo này nạp model bằng transformers 4.40. Bản transformers mới (Colab) ghi
+# config và tokenizer theo định dạng mà 4.40 không đọc được:
+#   4.57: rope_scaling có thêm khoá rope_type → LlamaConfig báo ValueError
+#   5.x : rope_scaling đổi thành rope_parameters (4.40 bỏ qua, mất rope âm thầm),
+#         không ghi tokenizer.model
+# Nên lấy các khoá này và file tokenizer từ model gốc. Không cần chép trọng số
+# (save_quantized đã ghi đủ), và đừng chép đè cả config.json gốc: sẽ mất
+# quantization_config, model không còn được nạp như AWQ.
+def chep_tu_goc(src, dst):
+    with open(os.path.join(src, "config.json"), encoding="utf-8") as f:
+        goc = json.load(f)
+    with open(os.path.join(dst, "config.json"), encoding="utf-8") as f:
+        cfg = json.load(f)
+    for k in ("rope_scaling", "rope_theta", "max_position_embeddings", "torch_dtype"):
+        if k in goc:
+            cfg[k] = goc[k]
+    cfg.pop("rope_parameters", None)
+    with open(os.path.join(dst, "config.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+    for ten in ("tokenizer.model", "tokenizer.json", "tokenizer_config.json",
+                "special_tokens_map.json", "added_tokens.json"):
+        if os.path.exists(os.path.join(src, ten)):
+            shutil.copy2(os.path.join(src, ten), os.path.join(dst, ten))
+            print("   đã chép", ten)
+
+    # Kiểm tra: dừng ngay nếu thư mục chưa dùng được
+    loi = []
+    if cfg.get("rope_scaling") != goc.get("rope_scaling"):
+        loi.append("rope_scaling khác model gốc")
+    if "quantization_config" not in cfg:
+        loi.append("config.json thiếu quantization_config")
+    if not os.path.exists(os.path.join(dst, "tokenizer.model")):
+        loi.append("thiếu tokenizer.model")
+    if not any(f.endswith(".safetensors") for f in os.listdir(dst)):
+        loi.append("không có file trọng số .safetensors")
+    if loi:
+        raise SystemExit("❌ Thư mục AWQ chưa dùng được: " + "; ".join(loi))
+    print("   rope_scaling:", cfg.get("rope_scaling"))
+
 
 # Ghi lại phiên bản để đưa vào phần môi trường của báo cáo
 print("torch:", torch.__version__,
@@ -83,43 +128,8 @@ model.quantize(tokenizer, quant_config=quant_config, **calib_kwargs)
 print(f"\n3. Đang lưu mô hình đã lượng tử hóa vào: {QUANT_PATH}")
 os.makedirs(QUANT_PATH, exist_ok=True)
 model.save_quantized(QUANT_PATH)
-tokenizer.save_pretrained(QUANT_PATH)
 
-# Kiểm tra sau khi lưu: rope_scaling phải còn trong config. Nếu mất, model 32K
-# vẫn nạp bình thường nhưng hỏng âm thầm ở ngữ cảnh dài.
-with open(os.path.join(QUANT_PATH, "config.json")) as f:
-    saved_cfg = json.load(f)
-print("   rope_scaling:", saved_cfg.get("rope_scaling"))
-print("   max_position_embeddings:", saved_cfg.get("max_position_embeddings"))
-if saved_cfg.get("rope_scaling") is None:
-    print("   ⚠️  KHÔNG thấy rope_scaling — model 32K sẽ hỏng ở ngữ cảnh dài, kiểm tra lại config gốc!")
+print("\n4. Đang lấy config và tokenizer từ model gốc...")
+chep_tu_goc(MODEL_PATH, QUANT_PATH)
 
 print("\n✅ HOÀN TẤT AWQ!")
-
-
-
-# import json, shutil, os
-# SRC, DST = '/content/LLaMA-2-7B-32K', '/content/LLaMA-2-7B-32K-AWQ'
-# src = json.load(open(f'{SRC}/config.json'))
-# dst = json.load(open(f'{DST}/config.json'))
-# for k in ('rope_scaling', 'max_position_embeddings', 'rope_theta'):
-#     if src.get(k) is not None and dst.get(k) != src.get(k):
-#         print(f"khôi phục {k}: {dst.get(k)} -> {src.get(k)}")
-#         dst[k] = src[k]
-# json.dump(dst, open(f'{DST}/config.json', 'w'), indent=2)
-# print("sau khi vá:", json.load(open(f'{DST}/config.json')).get('rope_scaling'))
-# sau khi vá: {'factor': 8.0, 'type': 'linear'}
-
-
-# for f in ['tokenizer.model','special_tokens_map.json','added_tokens.json','tokenizer_config.json','tokenizer.json']:
-#     p = f'{SRC}/{f}'
-#     if os.path.exists(p):
-#         shutil.copy2(p, f'{DST}/{f}'); print('copied', f)
-
-# copied tokenizer.model
-# copied special_tokens_map.json
-# copied added_tokens.json
-# copied tokenizer_config.json
-# copied tokenizer.json
-
-

@@ -1,4 +1,6 @@
 #!/bin/bash
+set -e
+set -o pipefail   # loi cua pred.py khong bi tee che mat
 _GOC="$(cd "$(dirname "${BASH_SOURCE[0]}")"/.. && pwd)"   # goc repo, tinh tu vi tri script
 
 # ==============================================================================
@@ -57,6 +59,18 @@ else
     LIMIT_CLUSTER_ARG=""
     LIMIT_PRED_ARG=""
 fi
+# ---- [SKIP] chi khi file ket qua DU SO CAU ---------------------------------
+# pred.py ghi noi tung cau, nen lan chay bi ngat de lai file thieu cau. Chi
+# kiem tra "file ton tai" thi file do bi coi la xong va lot vao bang ket qua.
+KTD="${VA_PROJECT}/scripts/kiem_tra_du.py"
+da_du() {   # $1 = file .jsonl   $2 = tap
+    [ -f "$1" ] || return 1
+    case "$($PYTHON "$KTD" file --don --root "${REPO}/LongBench" --f "$1" --tap "$2" --n "$LIMIT")" in
+        du|khong_ro) return 0 ;;     # khong_ro: tap la -> giu cach cu (file ton tai)
+        *)           return 1 ;;
+    esac
+}
+
 export SQ_DEBUG=${SQ_DEBUG:-1}
 export SQ_DEBUG_LAYER=${SQ_DEBUG_LAYER:-0}
 LOG_DIR="${REPO}/LongBench/logs_SQ"
@@ -91,8 +105,10 @@ for DATASET in "${DATASETS[@]}"; do
     CLUSTERS_DIR="${PATH_TO_CLUSTERS}${DATASET}/"
     mkdir -p "$CLUSTERS_DIR"
     
-    # Check: Nếu thư mục không rỗng (đã có file .pt), thì bỏ qua bước Clustering
-    if [ "$(ls -A $CLUSTERS_DIR)" ]; then
+    # Bỏ qua Clustering chỉ khi đủ số mẫu; bộ cụm dở dang bị xoá và gom lại.
+    CUM_TT=$($PYTHON "$KTD" cum --don --root "${REPO}/LongBench" --dir "$CLUSTERS_DIR" --tap "$DATASET" --n "$LIMIT")
+    mkdir -p "$CLUSTERS_DIR"
+    if [ "$CUM_TT" = "du" ] || { [ "$CUM_TT" = "khong_ro" ] && [ "$(ls -A "$CLUSTERS_DIR")" ]; }; then
         NCL=$(ls "$CLUSTERS_DIR"/centroids_labels_dict_*.pt 2>/dev/null | wc -l)
         echo "✅ [SKIP] Đã có cụm cho ${DATASET}: ${NCL} mẫu."
         echo "   ⚠️  Nếu con số này nhỏ hơn số mẫu của dataset, pred.py sẽ chết với FileNotFoundError"
@@ -125,7 +141,7 @@ for DATASET in "${DATASETS[@]}"; do
     echo "========================================================="
 
     # 1. Chạy Baseline (full KV) — không phụ thuộc seed, chỉ chạy một lần
-    if [ -f "${BASELINE_DIR}/${MODEL_NAME}_baseline/${DATASET}.jsonl" ]; then
+    if da_du "${BASELINE_DIR}/${MODEL_NAME}_baseline/${DATASET}.jsonl" "$DATASET"; then
         echo "✅ [SKIP] Baseline đã có: ${BASELINE_DIR}/${MODEL_NAME}_baseline/${DATASET}.jsonl"
     else
         echo "🚀 Chạy Baseline..."
@@ -136,7 +152,7 @@ for DATASET in "${DATASETS[@]}"; do
     # 2. Chạy Squeezed Attention
     for PERCENTILE in "${PERCENTILES[@]}"; do
         SQ_RESULT="${PRED_DIR_NAME}/${MODEL_NAME}_PC${PERC_CLUSTERS}_PERC${PERCENTILE}/${DATASET}.jsonl"
-        if [ -f "$SQ_RESULT" ]; then
+        if da_du "$SQ_RESULT" "$DATASET"; then
             echo "✅ [SKIP] Sq seed=$SEED p=$PERCENTILE đã có: $SQ_RESULT"
             continue
         fi
@@ -174,11 +190,12 @@ echo "========================================================="
 export PCT_LIST=$(IFS=,; echo "${PERCENTILES[*]}")
 export PC_VAL=$PERC_CLUSTERS
 export BASELINE_DIR
+export DS_LIST="${DATASETS[*]}"
 
 $PYTHON << 'PYEOF'
 import json, os
 model = "LLaMA-2-7B-32K"
-datasets = ["qasper"]
+datasets = os.environ["DS_LIST"].split()
 percentiles = [float(x) for x in os.environ["PCT_LIST"].split(",")]
 pred_dir = os.environ.get("PRED_DIR", "pred")
 

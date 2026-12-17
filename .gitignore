@@ -1,99 +1,93 @@
 # =============================================================================
-# .gitignore — luan van Squeezed Attention + Value-Aware Retrieval
+# .gitignore - Joint KVCluster (WCCCT 2027)
+# Luu y: file DA commit thi them vao day khong co tac dung, phai git rm --cached.
 # =============================================================================
 
-# --- TUYET DOI KHONG COMMIT: hang chuc GB, deu tai tao duoc tu code ---------
-Clusters-*/
-Clusters-GPU*/
-Clusters-E1*/
-Clusters-VA*/
-
-# Model AWQ / trong so (vai GB)
-LLaMA-2-7B-32K*/
+# --- Trong so model ----------------------------------------------------------
+/models/
+/LLaMA-2-7B-32K*/
 *.safetensors
 *.bin
 *.pt
 *.pth
 *.gguf
 
-# --- Ket qua chay thu (SQ_LIMIT) — khong phai so lieu that ------------------
+# --- Cum, ket qua du doan, log (hang chuc GB, tao lai duoc bang scripts/) ----
+Clusters-*/
+**/LongBench/pred_*/
+**/LongBench/logs*/
+**/scripts/logs_*/
+**/scripts/ket_qua_cuoi/
 *-lim[0-9]*/
-# [CHET: bi neo vao thu muc goc] LongBench/pred_*-lim*/
-
-# --- Log chay: to (hang tram MB) va tai tao duoc ---------------------------
-# [CHET: bi neo vao thu muc goc] LongBench/logs_SQ/
-# [CHET: bi neo vao thu muc goc] LongBench/logs_E1/
 *.log
+SqueezedAttention-main/*.jsonl
 
-# --- Sao luu do cac ban va tao ra ------------------------------------------
-*.bak
-*.bak[0-9]
-*.bak_*
-*.orig
-*.rej
+# --- Tap validation tao bang tao_tap_valid.py (chi commit cach chia MFQA) ----
+**/LongBench/data_val/*
+!**/LongBench/data_val/multifieldqa_en_split.json
 
-# --- Python ---------------------------------------------------------------
+# --- Python, moi truong, IDE -------------------------------------------------
 __pycache__/
 *.py[cod]
 *.egg-info/
 build/
 dist/
 .ipynb_checkpoints/
-
-# --- Moi truong / IDE -----------------------------------------------------
 .venv/
 venv/
 env/
 .idea/
 .vscode/
 .DS_Store
-
-# --- Cache cua HuggingFace neu lo nam trong cay thu muc --------------------
 .cache/
 datasets_cache/
 
-# =============================================================================
-# CO COMMIT (khong ignore) — de o day cho ro rang:
-#   - toan bo ma nguon: squeezedattention/, value_aware/, patches/, scripts/
-#   - transformers/ fork da va (modeling_llama.py la trong tam dong gop)
-#   - docs/: METHODOLOGY.md, INTEGRATION.md
-#   - environment.yml
-#   - LongBench/pred_*/**/*.jsonl : KET QUA THAT (~10 MB, la bang chung)
-#
-# Neu muon repo chi co ma nguon, bo comment dong duoi:
-# [CHET] LongBench/pred_*/
-# =============================================================================
-
-### === SUA: luat bi neo sai va luat trong-so an ca ket qua ===
-# 1) Luat logs/-lim cu bat dau bang "LongBench/" nen bi neo vao thu muc
-#    goc va khong bao gio khop. Dung "**/" de khop o moi do sau.
-**/LongBench/logs_SQ/
-**/LongBench/logs_E1/
-**/LongBench/pred_*-lim*/
-**/LongBench/data_val/
-# 2) Luat  LLaMA-2-7B-32K*/  o tren viet ra de chan trong so model, nhung
-#    vi khong co "/" o giua nen no khop o moi do sau — va moi thu muc
-#    ket qua deu la pred_*/LLaMA-2-7B-32K_PC5_PERC0.x/ , nen no chan luon
-#    het ket qua. Dong duoi tra lai thu muc ket qua, trong so van bi chan
-#    (vi *.safetensors / *.bin / *.pt da bi chan rieng o tren).
-!**/pred_*/LLaMA-2-7B-32K*/
-
-# 3) --giu-pred: ket qua tho .jsonl DUOC commit lam bang chung.
-#    Doi y thi them lai dong:  **/LongBench/pred_*/
-
-# ket qua chay, du lieu, tai lieu rieng: khong dua len GitHub
-**/LongBench/pred*/
-**/LongBench/logs*/
-**/LongBench/data_val/
-**/Clusters-*/
-*.xlsx
-*.docx
+# --- File sao luu, ban va ----------------------------------------------------
 *.bak
-*.bak_*
 *.bak[0-9]*
+*.bak_*
+*.orig
+*.rej
+*.patch
 .gitignore.truoc_khi_sua
+
+# --- Ban thao bai bao, luan van, tai lieu rieng ------------------------------
+/*.pdf
+/WCCC*.txt
+/Dan_y_*.md
+/Claude outputs/
 CLAUDE.md
+*.docx
+*.pptx
+*.xlsx
 SqueezedAttention-main/BaoCao_*
+
+# --- Nghien cuu khac, khong thuoc bai WCCCT (boost theo phuong sai, gamma) ---
+*FJCAI*
+/ket_qua_thu_nghiem/
+/SqueezedAttention-main/lay_tensor_*.py
+/SqueezedAttention-main/vong2*
+/value_aware_squeezed_project/patches/*-1.py
+/value_aware_squeezed_project/scripts/*gamma*
+/value_aware_squeezed_project/scripts/ket_qua_vb*/
+/value_aware_squeezed_project/scripts/ket_qua_kept_lim.txt
+/value_aware_squeezed_project/scripts/ket_qua_P0.txt
+/value_aware_squeezed_project/scripts/chay_threshold.sh
+/value_aware_squeezed_project/scripts/chay_P0_kept.sh
+/value_aware_squeezed_project/scripts/chay_sigmaK_val.sh
+/value_aware_squeezed_project/scripts/chay_co_che_l01.sh
+/value_aware_squeezed_project/scripts/chay_lien_tuc.sh
+/value_aware_squeezed_project/scripts/run_repeat_vb.sh
+/value_aware_squeezed_project/scripts/do_tuong_quan_boost.py
+/value_aware_squeezed_project/scripts/do_do_tuong_quan_boo*.py
+/value_aware_squeezed_project/scripts/cham_lai_cat_cau.py
+/value_aware_squeezed_project/scripts/xem_mau_cau.py
+/value_aware_squeezed_project/scripts/so_voi_fullkv.py
+/value_aware_squeezed_project/scripts/so_beta_fullkv_loi.py
+/value_aware_squeezed_project/scripts/dem_cau_loi.py
+/value_aware_squeezed_project/scripts/ve_hinh_longbench.py
+/value_aware_squeezed_project/scripts/ve_hinh_vong2.py
+/value_aware_squeezed_project/scripts/lay_tensor_buoc1.py
 
 # file rieng / thu nghiem, khong can de chay bai bao (bo_khoi_git.sh)
 /benchmark_latency.py
@@ -144,9 +138,7 @@ SqueezedAttention-main/BaoCao_*
 /SqueezedAttention-main/BaoCao_AWQ_vs_LuongTuHoa.md
 /SqueezedAttention-main/LongBench/old_pred.py
 /SqueezedAttention-main/LongBench/bang_vblend.py
-SqueezedAttention-main/*.jsonl
-SqueezedAttention-main/*.jsonl
-# WCCCT2027: khong dua len repo
-value_aware_squeezed_project/scripts/ket_qua_cuoi/
-tach_FJCAI.sh
-*.patch
+
+# --- File nen ---
+*.tar.gz
+*.zip

@@ -18,6 +18,8 @@ LENH CON
   baseline --root LB --tap "..."  [--don]   -> tap chua co All-KV day du
   cum     --dir <Clusters-GPU-s0/qasper_val> --root LB --tap qasper_val [--don]
           -> in "du" / "thieu"; --don: xoa bo cum do dang
+  file    --root LB --f <duong dan .jsonl> --tap qasper [--n 40] [--don]
+          -> in "du" / "thieu" / "khong_ro" (tap khong co trong danh sach); --n: chay thu N cau
   tong    --root LB --seeds .. --muc .. --betas .. --gammas .. --modes .. --tap ..
           -> dem so lan pred con thieu (de uoc luong thoi gian)
 """
@@ -83,7 +85,7 @@ def thieu(root, thu_muc, taps, mucs, don):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("lenh", choices=["thieu", "baseline", "cum", "tong"])
+    ap.add_argument("lenh", choices=["thieu", "baseline", "cum", "file", "tong"])
     ap.add_argument("--root", required=True, help="thu muc LongBench/")
     ap.add_argument("--thu_muc", default="")
     ap.add_argument("--dir", default="")
@@ -93,12 +95,23 @@ def main():
     ap.add_argument("--betas", default="")
     ap.add_argument("--gammas", default="")
     ap.add_argument("--modes", default="threshold budget")
+    ap.add_argument("--f", default="")
+    ap.add_argument("--n", type=int, default=0, help="chay thu N cau (SQ_LIMIT); 0 = day du")
     ap.add_argument("--don", action="store_true")
     a = ap.parse_args()
     global _DON
     _DON = a.don
     root = os.path.abspath(a.root)
     taps, mucs = a.tap.split(), a.muc.split()
+
+    if a.lenh in ("file", "cum"):
+        t = taps[0]
+        if t not in N_TEST and not os.path.isfile(os.path.join(root, "data_val", f"{t}.jsonl")):
+            print("khong_ro")
+            return
+        n = n_mong_doi(root, t)
+        if a.n > 0:
+            n = min(n, a.n)
 
     if a.lenh == "thieu":
         print(" ".join(thieu(root, a.thu_muc, taps, mucs, a.don)))
@@ -109,9 +122,9 @@ def main():
             if not kiem_file(f, n_mong_doi(root, t), a.don):
                 ra.append(t)
         print(" ".join(ra))
+    elif a.lenh == "file":
+        print("du" if kiem_file(a.f, n, a.don) else "thieu")
     elif a.lenh == "cum":
-        t = taps[0]
-        n = n_mong_doi(root, t)
         k = len(glob.glob(os.path.join(a.dir, "centroids_labels_dict_*.pt")))
         if k >= n:
             print("du")

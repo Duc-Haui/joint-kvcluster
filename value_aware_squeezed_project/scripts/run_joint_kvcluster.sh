@@ -61,12 +61,12 @@ SEED=${SQ_SEED:-0}
 export SQ_SEED=$SEED
 
 # ─── CHẾ ĐỘ CHỌN CỤM ─────────────────────────────────────────────────────────
-#   budget    (mặc định) — cắt cứng (1-percentile) token mỗi head. So sánh
+#   budget    — cắt cứng (1-percentile) token mỗi head. So sánh
 #                          iso-budget, dùng để ĐO CẢI TIẾN.
-#   threshold — đúng công thức S_i > T của bài báo. Số token giữ lại KHÔNG bị
+#   threshold (mặc định, luật của Joint KVCluster trong bài báo) — S_i > T. Số token giữ lại KHÔNG bị
 #                          ràng buộc, dùng để TÁI LẬP bài báo.
 # Hai chế độ ghi vào thư mục pred KHÁC NHAU (đuôi _thr) để không đè lên nhau.
-export SQ_SELECT_MODE="${SQ_SELECT_MODE:-budget}"
+export SQ_SELECT_MODE="${SQ_SELECT_MODE:-threshold}"
 case "$SQ_SELECT_MODE" in
   threshold) MODE_TAG="_thr" ;;
   adaptive)  MODE_TAG="_adp" ;;
@@ -92,6 +92,18 @@ else
     LIMIT_CLUSTER_ARG=""
     LIMIT_PRED_ARG=""
 fi
+
+# ---- [SKIP] chi khi file ket qua DU SO CAU ---------------------------------
+# pred.py ghi noi tung cau, nen lan chay bi ngat de lai file thieu cau. Chi
+# kiem tra "file ton tai" thi file do bi coi la xong va lot vao bang ket qua.
+KTD="${VA_PROJECT}/scripts/kiem_tra_du.py"
+da_du() {   # $1 = file .jsonl   $2 = tap
+    [ -f "$1" ] || return 1
+    case "$($PYTHON "$KTD" file --don --root "${REPO}/LongBench" --f "$1" --tap "$2" --n "$LIMIT")" in
+        du|khong_ro) return 0 ;;     # khong_ro: tap la -> giu cach cu (file ton tai)
+        *)           return 1 ;;
+    esac
+}
 
 # ─── CẤU HÌNH ────────────────────────────────────────────────────────────────
 MODEL_NAME="LLaMA-2-7B-32K"
@@ -234,7 +246,7 @@ for DATASET in "${DATASETS[@]}"; do
     for PERCENTILE in "${PERCENTILES[@]}"; do
         VA_RESULT="${PRED_DIR_E1}/${MODEL_NAME}_PC${PERC_CLUSTERS}_PERC${PERCENTILE}/${DATASET}.jsonl"
 
-        if [ -f "$VA_RESULT" ]; then
+        if da_du "$VA_RESULT" "$DATASET"; then
             echo "✅ [SKIP] E1 (${PERCENTILE}) đã có: ${VA_RESULT}"
             continue
         fi
@@ -301,13 +313,14 @@ echo "========================================================="
 # Truyền cấu hình sang khối Python qua biến môi trường, để bảng luôn bám theo
 # PERCENTILES/PERC_CLUSTERS ở đầu file thay vì viết cứng hai nơi.
 export PCT_LIST=$(IFS=,; echo "${PERCENTILES[*]}")
+export DS_LIST="${DATASETS[*]}"
 export PRED_DIR_E1 SEED
 export PC_VAL=$PERC_CLUSTERS
 
 $PYTHON <<PYEOF
 import json, os
 model = "$MODEL_NAME"
-datasets = ["qasper"]
+datasets = os.environ["DS_LIST"].split()
 percentiles = [float(x) for x in os.environ["PCT_LIST"].split(",")]
 pc = int(os.environ["PC_VAL"])
 

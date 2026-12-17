@@ -59,7 +59,7 @@ B3_PCT="${B3_PCT:-all}"
 
 # Lưới value-aware: duyệt MỌI cặp (beta, gamma).
 # Không truyền -> giữ hành vi cũ (1 cấu hình, lấy mặc định của run_joint_kvcluster.sh).
-BETAS="${BETAS:-${BETA:-0}}"
+BETAS="${BETAS:-${BETA:-0.3}}"          # 0.3 = beta cua bai bao; 0 = cum Squeezed
 GAMMAS="${GAMMAS:-${GAMMA:-0}}"
 # 1 = xoá thư mục cluster ngay sau mỗi (beta, gamma) — CHỈ xoá khi đã thấy .jsonl.
 # Cần thiết khi quét nhiều beta: mỗi beta chiếm ~21.3 KB / token được cluster.
@@ -178,7 +178,7 @@ echo "  XONG TẤT CẢ CÁC SEED. Đang tổng hợp mean ± std..."
 echo "========================================================="
 if [ "$SQ_LIMIT" -gt 0 ]; then
     echo "⚡ Đây là lần CHẠY THỬ ($SQ_LIMIT mẫu) — bỏ qua bước tổng hợp."
-    echo "   Xoá kết quả thử:  rm -rf ${REPO}/Clusters-*-lim${SQ_LIMIT} ${REPO}/LongBench/pred_*_lim${SQ_LIMIT}"
+    echo "   Xoá kết quả thử:  rm -rf ${REPO}/Clusters-*-lim${SQ_LIMIT} ${REPO}/LongBench/pred_*-lim${SQ_LIMIT}*"
     exit 0
 fi
 
