@@ -160,7 +160,7 @@ python3 tao_tap_valid.py              # build qasper_val, narrativeqa_val
   into 50 for validation (`multifieldqa_en_val`) and 100 for testing (`multifieldqa_en_test`).
   It is called automatically in Step 2.
 
-### Step 2. All methods, 3 seeds, validation + test (Tables I and II)
+### Step 2. All methods, 3 seeds, validation + test (Tables I and III)
 
 ```bash
 KIEM_TRA=1 bash chay_toan_bo_valid_test.sh                    # count what is missing, no GPU
@@ -177,13 +177,13 @@ Stages (choose with `GIAI_DOAN="..."`):
 | `tong_hop` | choose `β` on validation, report on test, paired bootstrap (no GPU) |
 
 The default grid is `BETAS="0.05 0.1 0.2 0.3 0.5 1.0 1.2"`, `MODES="threshold budget"`.
-To run only the configurations in Table II (threshold rule):
+To run only the configurations in Table III (threshold rule):
 
 ```bash
 MODES=threshold BETAS="0.05 0.3 1.2" bash chay_toan_bo_valid_test.sh
 ```
 
-Tables I and II and the pooled gains, from existing predictions (no GPU):
+Tables I and III and the pooled gains, from existing predictions (no GPU):
 
 ```bash
 python3 tach_mfqa.py
@@ -206,16 +206,16 @@ Results go to `scripts/ket_qua_cuoi/`:
 | `ket_qua_valid_test.xlsx` | per-run scores |
 | `kept_pc.*` | fraction of tokens actually kept, from `[SQDBG]` logs |
 
-### Step 3. Equal-sparsity comparison with ClusterKV (Table IV) and measured sparsity (Sec. V-B)
+### Step 3. Equal-sparsity comparison with ClusterKV (Table II) and measured sparsity (Sec. V-B)
 
 ```bash
 bash chay_phan_bien.sh thu   # 2 questions, checks the pipeline and times one run
 bash chay_phan_bien.sh C1    # β = 0.3 with the budget rule on the test sets, 3 seeds, p = 70/80/90%
 bash chay_phan_bien.sh C2    # fraction of skipped tokens at p = 90% (first 40 questions, 1 seed)
-bash chay_phan_bien.sh bang  # no GPU: Table IV (paired bootstrap) and kept% from the logs
+bash chay_phan_bien.sh bang  # no GPU: Table II (paired bootstrap) and kept% from the logs
 ```
 
-Table IV compares `pred_E1_b0_g0_s*_bgt` (ClusterKV, β = 0) with `pred_E1_b0.3_g0_s*_bgt` in the
+Table II compares `pred_E1_b0_g0_s*_bgt` (ClusterKV, β = 0) with `pred_E1_b0.3_g0_s*_bgt` in the
 same code path. The skipped fraction is logged for the first layer only (`[SQDBG]`); read it with
 `python3 kept_pc.py --logs <LongBench>/logs_E1 --ca_lim` (Joint KVCluster) and
 `--logs <LongBench>/logs_SQ --ca_lim` (Squeezed Attention).
@@ -232,13 +232,7 @@ bash chay_phuong_sai.sh          # β = 0, 0.3, 1.2; first 20 documents per data
 Clusters only (prefill + K-means, no generation), then `do_phuong_sai_cum.py` compares the
 size-weighted within-cluster Value variance against Key-only clustering.
 
-### Step 5. Answer self-repetition (Sec. V-B, no GPU)
-
-```bash
-python3 dem_lap.py --n 4 --seeds "0 1 2"
-```
-
-### Step 6. Runtime and memory (Table III)
+### Step 5. Runtime and memory (Table IV)
 
 ```bash
 bash chay_bang3.sh
@@ -250,10 +244,10 @@ Squeezed Attention and Joint KVCluster (`β = 0.3`), each in its own process. It
 self-contained: the Python code it needs is embedded at the end of the file and unpacked into
 `ket_qua_bang3/_code/` at run time. Results go to `scripts/ket_qua_bang3/`
 (`bang3_toc_do.json`, `bang3.tex`, `ket_qua_bang3.txt`). Settings (context length, number of
-repetitions, `β`) are at the top of the file. Set `MAIN_TEX=path/to/main.tex` to fill Table III
+repetitions, `β`) are at the top of the file. Set `MAIN_TEX=path/to/main.tex` to fill Table IV
 in place.
 
-### Step 7. Per-task β and p = 95% (Sec. V-B)
+### Step 6. Per-task β and p = 95% (Sec. V-B)
 
 ```bash
 bash chay_phan_bien.sh betatask   # no GPU: choose β per dataset on validation, report on test
@@ -304,7 +298,7 @@ Inside `SqueezedAttention-main/`:
 | `LongBench/pred_s<seed>_thr/` | Squeezed Attention |
 | `LongBench/pred_s<seed>_bgt/` | ClusterKV |
 | `LongBench/pred_E1_b<β>_g0_s<seed>_thr/` | Joint KVCluster (threshold rule) |
-| `LongBench/pred_E1_b<β>_g0_s<seed>_bgt/` | joint clustering with the budget rule (Table IV) |
+| `LongBench/pred_E1_b<β>_g0_s<seed>_bgt/` | joint clustering with the budget rule (Table II) |
 | `Clusters-E1-b<β>-g0-s<seed>/` | Joint KVCluster clusters |
 
 The `E1` prefix in folder names is kept from the first experiments so that existing results stay
@@ -318,14 +312,13 @@ readable; it means Joint KVCluster. The `g0` part records `γ = 0`; every result
 |---|---|---|
 | Validation sets (Sec. IV) | `tao_tap_valid.py`, `tach_mfqa.py` | no |
 | All runs, 3 seeds, validation + test | `chay_toan_bo_valid_test.sh` → `run_joint_kvcluster.sh`, `kiem_tra_du.py` | yes |
-| Table I, Table II, pooled gains (+0.56 F1 [+0.05, +1.08] on test) | `bang_chinh.py` (uses `thong_ke.py`, `xuat_ket_qua.py`) | no |
+| Table I, Table III, pooled gains (+0.56 F1 [+0.05, +1.08] on test) | `bang_chinh.py` (uses `thong_ke.py`, `xuat_ket_qua.py`) | no |
 | Measured sparsity (Sec. V-B) | `chay_du.sh A`, `chay_phan_bien.sh C2` → `run_repeat.sh`; `kept_pc.py` | yes |
-| Table IV, equal sparsity vs. ClusterKV | `chay_phan_bien.sh C1` → `run_repeat.sh`; `bang_iso_budget.py` | yes |
+| Table II, equal sparsity vs. ClusterKV | `chay_phan_bien.sh C1` → `run_repeat.sh`; `bang_iso_budget.py` | yes |
 | Within-cluster Value variance (Sec. V-B) | `chay_phuong_sai.sh` → `do_phuong_sai_cum.py` | yes |
-| Answer self-repetition (Sec. V-B) | `dem_lap.py` | no |
 | Per-task `β` (Sec. V-B) | `chay_phan_bien.sh betatask` → `bang_beta_task.py` | no |
 | p = 95% (Sec. V-B) | `chay_phan_bien.sh P95`, `bang95` → `run_repeat.sh`, `bang_chinh.py` | yes |
-| Table III, runtime and memory | `chay_bang3.sh` (self-contained) | yes |
+| Table IV, runtime and memory | `chay_bang3.sh` (self-contained) | yes |
 
 ---
 
@@ -335,7 +328,7 @@ readable; it means Joint KVCluster. The `g0` part records `γ = 0`; every result
   full KV cache resident. It reduces the KV entries read, not the memory footprint. Without a
   sparse kernel, both threshold methods decode about 1.5× slower than All-KV.
 - **Threshold rule ≠ target sparsity.** Under the threshold rule, `p` only sets the quantile
-  level `p/100` of `T_p`, so the fraction of skipped tokens varies from layer to layer and need
+  level of `T_p` (the p-quantile; p = 70% is the 0.7-quantile), so the fraction of skipped tokens varies from layer to layer and need
   not equal `p`. Use `SQ_DEBUG=1` and `kept_pc.py` to measure it (`SQ_DEBUG_LAYER=-1` logs every
   layer).
 - **Determinism.** Decoding is greedy. The only source of randomness is the K-means
