@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dien_bang3.py — tinh so cho Table III va dien vao main.tex.
+"""dien_bang3.py — tinh so cho Table IV va dien vao main.tex.
 
 Doc:
   --toc_do   bang3_toc_do.json (do_toc_do.py, khoa allkv / sq / jkv)
@@ -7,7 +7,7 @@ Doc:
   --cum_jkv  clustering_time.jsonl cua Joint KVCluster (beta=0.3, gamma=0)
 Ghi:
   bang3.tex  cac dong cua bang (de xem / dan tay)
-  --main     neu co: thay 6 dong so trong Table III (giu ban sao .bak_bang3)
+  --main     neu co: thay 6 dong so trong Table IV (giu ban sao .bak_bang3)
 """
 import argparse
 import json
@@ -81,7 +81,7 @@ def main():
             if so != 1:
                 raise SystemExit(f"Khong tim thay dong '{nhan}' trong {a.main}")
         open(a.main, "w", encoding="utf-8", newline="").write(s)
-        print(f"\nDa dien Table III vao {a.main} (ban cu: {a.main}.bak_bang3).")
+        print(f"\nDa dien Table IV vao {a.main} (ban cu: {a.main}.bak_bang3).")
         print("Con lai: bo '\\est{Blue: placeholder ...}' trong caption va sua doan van "
               "\\est{...} theo so o tren.")
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-bang_iso_budget.py - Table IV cho phan bien WCCCT (R2): ClusterKV vs Joint KVCluster
+bang_iso_budget.py - Table II cho phan bien WCCCT (R2): ClusterKV vs Joint KVCluster
 o CUNG muc thua (luat budget), co paired bootstrap 95% CI.
 
   moc     : pred_E1_b0_g0_s<seed>_bgt      (= ClusterKV, cluster tren Key)
@@ -123,7 +123,7 @@ def main():
         thang = sum(1 for x in dong if x[4] > 0)
         print(f"So o Joint KVCluster > ClusterKV: {thang}/{len(dong)}")
 
-    print("\n% ---- dong LaTeX cho Table IV (dan vao tabular) ----")
+    print("\n% ---- dong LaTeX cho Table II (dan vao tabular) ----")
     truoc = None
     for ds, p, (m0, s0), (m1, s1), d, lo, hi in dong:
         goc = ds.replace("_test", "").replace("_val", "")

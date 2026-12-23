@@ -8,7 +8,7 @@ _GOC="$(cd "$(dirname "${BASH_SOURCE[0]}")"/../.. && pwd)"   # goc repo, tinh tu
 #   B1. Gom cum lai o 1K cho ca 2 cau hinh, ghi thoi gian tung context
 #   B2. Do latency / VRAM / RAM: All-KV, Squeezed, Joint KVCluster
 #       (moi phuong phap mot tien trinh rieng)
-#   B3. Tinh trung binh, % thay doi, dien 6 dong so vao Table III cua main.tex
+#   B3. Tinh trung binh, % thay doi, dien 6 dong so vao Table IV cua main.tex
 #
 # Cach chay (tren server GPU):   bash chay_bang3.sh
 # Ket qua nam trong $OUT_DIR: bang3_toc_do.json/.xlsx, bang3.tex, log.
@@ -24,7 +24,7 @@ PYTHON="python3"
 MODEL_NAME="LLaMA-2-7B-32K"
 
 DS="qasper"        # tap lay prompt (latency khong phu thuoc noi dung tap)
-NC=1024            # do dai ngu canh (token) — caption Table III ghi 1K
+NC=1024            # do dai ngu canh (token) — caption Table IV ghi 1K
 MAU=10             # so context gom cum; context 0 = khoi dong, bo khi lay TB
 SEED=0
 BETA=0.3           # cau hinh tot nhat (chon tren validation)
@@ -100,7 +100,7 @@ $PYTHON "$CODE/do_toc_do.py" --repo "$REPO" --awq "$AWQ_MODEL_PATH" \
     --chi "allkv sq jkv" --out bang3_toc_do 2>&1 | tee "${OUT_DIR}/do_toc_do.log"
 
 # ---- B3. dien bang -----------------------------------------------------------
-echo "🔄 B3: tinh so va dien Table III"
+echo "🔄 B3: tinh so va dien Table IV"
 MAIN_ARG=()
 if [ -n "$MAIN_TEX" ]; then
     if [ -f "$MAIN_TEX" ]; then MAIN_ARG=(--main "$MAIN_TEX")
@@ -441,7 +441,7 @@ def main():
         )
         torch.cuda.synchronize(DEV)  # cho GPU chay xong roi moi chot gio
         clustering_time = time.time() - t0
-        # Ghi thoi gian (k-means + nguong) cua TUNG context, cho Table III.
+        # Ghi thoi gian (k-means + nguong) cua TUNG context, cho Table IV.
         with open(os.path.join(args.output_path, "clustering_time.jsonl"),
                   "a", encoding="utf-8") as _f:
             _f.write(json.dumps({"dataidx": dataidx, "sp_len": sp_len,
@@ -1256,7 +1256,7 @@ if __name__ == "__main__":
 #@@END do_toc_do.py
 #@@BEGIN dien_bang3.py
 #!/usr/bin/env python3
-"""dien_bang3.py — tinh so cho Table III va dien vao main.tex.
+"""dien_bang3.py — tinh so cho Table IV va dien vao main.tex.
 
 Doc:
   --toc_do   bang3_toc_do.json (do_toc_do.py, khoa allkv / sq / jkv)
@@ -1264,7 +1264,7 @@ Doc:
   --cum_jkv  clustering_time.jsonl cua Joint KVCluster (beta=0.3, gamma=0)
 Ghi:
   bang3.tex  cac dong cua bang (de xem / dan tay)
-  --main     neu co: thay 6 dong so trong Table III (giu ban sao .bak_bang3)
+  --main     neu co: thay 6 dong so trong Table IV (giu ban sao .bak_bang3)
 """
 import argparse
 import json
@@ -1338,7 +1338,7 @@ def main():
             if so != 1:
                 raise SystemExit(f"Khong tim thay dong '{nhan}' trong {a.main}")
         open(a.main, "w", encoding="utf-8", newline="").write(s)
-        print(f"\nDa dien Table III vao {a.main} (ban cu: {a.main}.bak_bang3).")
+        print(f"\nDa dien Table IV vao {a.main} (ban cu: {a.main}.bak_bang3).")
         print("Con lai: bo '\\est{Blue: placeholder ...}' trong caption va sua doan van "
               "\\est{...} theo so o tren.")
 

@@ -13,7 +13,7 @@
 #   bash chay_phan_bien.sh thu       # 2 cau/lenh: kiem tra duong ong + do thoi gian
 #   bash chay_phan_bien.sh C1        # chay that (nen dung nohup, xem duoi)
 #   bash chay_phan_bien.sh C2
-#   bash chay_phan_bien.sh bang      # CPU: tach MFQA + kept% + in Table IV
+#   bash chay_phan_bien.sh bang      # CPU: tach MFQA + kept% + in Table II
 #
 #   --- p >= 95% (chay theo thu tu) ---
 #   bash chay_phan_bien.sh kiem95    # kiem tra file nguong cu co muc 0.95/0.97 chua
@@ -181,7 +181,7 @@ case "${1:-}" in
   C2) C2 40 ;;
   bang)
     python3 tach_mfqa.py --pred_root "$ROOT"
-    echo; echo "===== Table IV (test) ====="
+    echo; echo "===== Table II (test) ====="
     python3 bang_iso_budget.py --root "$ROOT" --beta $BETA_CHON --tap test | tee ket_qua_bang4_test.txt
     echo; echo "===== kept% (C2) ====="
     # C2 chi sinh log -lim40, kept_pc.py mac dinh bo qua -lim -> phai co --ca_lim

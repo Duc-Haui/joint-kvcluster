@@ -319,7 +319,7 @@ def main():
         )
         torch.cuda.synchronize(DEV)  # cho GPU chay xong roi moi chot gio
         clustering_time = time.time() - t0
-        # Ghi thoi gian (k-means + nguong) cua TUNG context, cho Table III.
+        # Ghi thoi gian (k-means + nguong) cua TUNG context, cho Table IV.
         with open(os.path.join(args.output_path, "clustering_time.jsonl"),
                   "a", encoding="utf-8") as _f:
             _f.write(json.dumps({"dataidx": dataidx, "sp_len": sp_len,

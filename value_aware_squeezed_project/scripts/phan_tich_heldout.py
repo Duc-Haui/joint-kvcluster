@@ -285,7 +285,7 @@ def main():
                 gm, gs = tb_seed(goc, test)
                 d, lo, hi, pv = bootstrap(tb_cau(ung[best]), tb_cau(goc), test,
                                           a.n_boot, rng)
-                # --- best-of-grid tren TOAN BO (doi chieu voi Table II)
+                # --- best-of-grid tren TOAN BO (doi chieu voi Table III)
                 tat_ca = list(range(n))
                 best_all = max(ung, key=lambda c: tb_seed(ung[c], tat_ca)[0])
                 bam, bas = tb_seed(ung[best_all], tat_ca)

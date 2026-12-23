@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-bang_chinh.py - Table I, Table II va muc tang gop cua bai bao, tinh lai tu file pred.
+bang_chinh.py - Table I, Table III va muc tang gop cua bai bao, tinh lai tu file pred.
 
   All-KV           : pred_baseline/LLaMA-2-7B-32K_baseline
   ClusterKV        : pred_s<seed>_bgt
   Squeezed Attn    : pred_s<seed>_thr
   Joint KVCluster  : pred_E1_b<beta>_g0_s<seed>_thr      (gamma = 0)
 
-Table II: voi moi beta, hieu F1 so voi Squeezed Attention (cung seed) tren VALIDATION,
+Table III: voi moi beta, hieu F1 so voi Squeezed Attention (cung seed) tren VALIDATION,
 trung binh qua 3 muc nen cho tung tap; All = TB 9 o; wins = so o > 0.
 Gop (pooled): moi cau lay TB hieu qua seed va qua 3 muc nen, bootstrap tren tat ca cau.
 
@@ -76,7 +76,7 @@ def main():
     ap.add_argument("--model", default="LLaMA-2-7B-32K")
     ap.add_argument("--pc", type=int, default=5)
     ap.add_argument("--beta", default="0.3", help="beta bao cao trong Table I")
-    ap.add_argument("--betas", default="0.05 0.3 1.2", help="luoi beta cua Table II")
+    ap.add_argument("--betas", default="0.05 0.3 1.2", help="luoi beta cua Table III")
     ap.add_argument("--muc_nen", default="70 80 90")
     ap.add_argument("--seeds", default="0 1 2")
     ap.add_argument("--B", type=int, default=10000)
@@ -116,8 +116,8 @@ def main():
     if a.chi_test:
         return
 
-    # ---------------- Table II (validation) ----------------
-    print("\n===== Table II: chon beta tren VALIDATION (hieu so voi Squeezed Attention) =====")
+    # ---------------- Table III (validation) ----------------
+    print("\n===== Table III: chon beta tren VALIDATION (hieu so voi Squeezed Attention) =====")
     print(f"  {'beta':<6}{'Qasper':>9}{'MF':>9}{'NQA':>9}{'All':>9}{'wins':>7}")
     for b in a.betas.split():
         try:
